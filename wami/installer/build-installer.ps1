@@ -1,7 +1,7 @@
 <#
   Builds dist\WAMI-Setup-<version>.exe
 
-  Needs Inno Setup 6 (free): https://jrsoftware.org/isdl.php
+  Needs Inno Setup 6 or newer (free): https://jrsoftware.org/isdl.php
   Easier: let GitHub build it - push a tag like v0.2.0 (see README "Making a release").
 
   .\installer\build-installer.ps1                    # small setup, needs .NET 10 Desktop Runtime on the PC
@@ -26,14 +26,17 @@ Write-Host "Publishing app..."
 dotnet publish "$root\pc\src\Wami.App\Wami.App.csproj" -c Release -r win-x64 --self-contained $sc -o "$root\publish\App" --nologo
 if ($LASTEXITCODE -ne 0) { throw "App build failed." }
 
-$iscc = @(
-    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-) | Where-Object { Test-Path $_ } | Select-Object -First 1
+# Find ISCC.exe from any installed Inno Setup version (6, 7, ...), newest first.
+$iscc = @("$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$env:LOCALAPPDATA\Programs") |
+    Where-Object { $_ -and (Test-Path $_) } |
+    ForEach-Object { Get-ChildItem -Path $_ -Directory -Filter 'Inno Setup*' -ErrorAction SilentlyContinue } |
+    ForEach-Object { Join-Path $_.FullName 'ISCC.exe' } |
+    Where-Object { Test-Path $_ } |
+    Sort-Object -Descending |
+    Select-Object -First 1
 
 if (-not $iscc) {
-    throw "Inno Setup 6 not found. Install it (free) from https://jrsoftware.org/isdl.php, or let GitHub build the installer (see README)."
+    throw "Inno Setup not found. Install it (free) from https://jrsoftware.org/isdl.php, or let GitHub build the installer (see README)."
 }
 
 Write-Host "Building installer..."
