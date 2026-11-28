@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using Wami.Shared;
@@ -9,8 +10,8 @@ using WinForms = System.Windows.Forms;
 namespace Wami.App;
 
 /// <summary>
-/// Lives in the system tray. The window only exists while it's open, so when you're
-/// streaming/gaming the app itself costs next to nothing; the engine service does the work.
+/// Lives in the system tray. The dashboard window is created when you open it and thrown
+/// away when you close it, so while you stream/game the app is just a tray icon.
 /// </summary>
 public partial class App : Application
 {
@@ -32,6 +33,7 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+        Theme.Init();
 
         var menu = new WinForms.ContextMenuStrip();
         menu.Items.Add("Open WAMI", null, (_, _) => ShowWindow());
@@ -40,9 +42,9 @@ public partial class App : Application
         menu.Items.Add("Stream mode", null, (_, _) => SetMode(Mode.Stream));
         menu.Items.Add("Call mode", null, (_, _) => SetMode(Mode.Call));
         menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("Lock", null, (_, _) => LockNow());
+        menu.Items.Add("Lock dashboard", null, (_, _) => LockNow());
         menu.Items.Add("Emergency stop (turn WAMI fully off)", null, (_, _) => EmergencyStop());
-        menu.Items.Add("Exit (the engine keeps watching)", null, (_, _) => ExitApp());
+        menu.Items.Add("Exit tray icon (the engine keeps watching)", null, (_, _) => ExitApp());
 
         _tray = new WinForms.NotifyIcon
         {
@@ -54,11 +56,20 @@ public partial class App : Application
         _tray.DoubleClick += (_, _) => ShowWindow();
 
         if (!e.Args.Contains("--tray")) ShowWindow();
+        else TrimMemory();
     }
 
     public void ShowWindow()
     {
-        _window ??= new MainWindow();
+        if (_window == null)
+        {
+            _window = new MainWindow();
+            _window.Closed += (_, _) =>
+            {
+                _window = null;
+                TrimMemory(); // give the dashboard's memory back to Windows
+            };
+        }
         _window.Show();
         if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
         _window.Activate();
@@ -134,6 +145,25 @@ public partial class App : Application
         _single?.Dispose();
         base.OnExit(e);
     }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
+
+    /// <summary>Free unused memory and hand it back to Windows (what Task Manager shows drops).</summary>
+    public static void TrimMemory()
+    {
+        try
+        {
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1));
+        }
+        catch { }
+    }
 }
 
 /// <summary>Draws the tray icon in code so there's no .ico file to keep around.</summary>
@@ -147,10 +177,10 @@ internal static class TrayIcon
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             g.Clear(System.Drawing.Color.Transparent);
-            using var bg = new SolidBrush(System.Drawing.Color.FromArgb(139, 124, 255));
+            using var bg = new SolidBrush(System.Drawing.Color.FromArgb(0, 120, 212));
             g.FillEllipse(bg, 1, 1, 30, 30);
             using var font = new Font("Segoe UI", 15, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
-            using var fg = new SolidBrush(System.Drawing.Color.FromArgb(20, 20, 27));
+            using var fg = new SolidBrush(System.Drawing.Color.White);
             var size = g.MeasureString("W", font);
             g.DrawString("W", font, fg, (32 - size.Width) / 2, (32 - size.Height) / 2);
         }

@@ -1,0 +1,120 @@
+; WAMI installer (Inno Setup 6 - free: https://jrsoftware.org/isinfo.php)
+;
+; Build it with installer\build-installer.ps1, or let GitHub build it for you:
+; push a tag like v0.2.0 and the "release" workflow attaches WAMI-Setup-0.2.0.exe to a GitHub Release.
+
+#ifndef AppVersion
+  #define AppVersion "0.2.0"
+#endif
+#ifndef SelfContained
+  #define SelfContained "true"
+#endif
+
+[Setup]
+AppId={{8F6D2C1E-3B7A-4E59-9C0D-5A1B2C3D4E5F}
+AppName=WAMI - Who Ate My Internet
+AppVersion={#AppVersion}
+AppVerName=WAMI {#AppVersion}
+AppPublisher=NEKORINA91
+AppPublisherURL=https://github.com/NEKORINA91/wami
+AppSupportURL=https://github.com/NEKORINA91/wami/issues
+DefaultDirName={autopf}\WAMI
+DisableProgramGroupPage=yes
+DisableDirPage=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.19041
+OutputDir=..\dist
+OutputBaseFilename=WAMI-Setup-{#AppVersion}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+LicenseFile=..\LICENSE
+InfoBeforeFile=..\PRIVACY.md
+UninstallDisplayName=WAMI - Who Ate My Internet
+UninstallDisplayIcon={app}\App\WAMI.exe
+SetupLogging=no
+
+[Tasks]
+Name: "autostart"; Description: "Show the WAMI tray icon when I sign in"
+Name: "panicshortcut"; Description: "Put a 'WAMI Emergency Stop' shortcut on the desktop"
+
+[Files]
+Source: "..\publish\Engine\*"; DestDir: "{app}\Engine"; Flags: recursesubdirs ignoreversion
+Source: "..\publish\App\*"; DestDir: "{app}\App"; Flags: recursesubdirs ignoreversion
+Source: "..\pc\scripts\panic.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "cleanup.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\PRIVACY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\WAMI"; Filename: "{app}\App\WAMI.exe"
+Name: "{autoprograms}\WAMI Emergency Stop"; Filename: "powershell.exe"; \
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\panic.ps1"""; IconFilename: "{sys}\shell32.dll"; IconIndex: 131
+Name: "{autodesktop}\WAMI Emergency Stop"; Filename: "powershell.exe"; \
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\panic.ps1"""; IconFilename: "{sys}\shell32.dll"; IconIndex: 131; \
+  Tasks: panicshortcut
+
+[Registry]
+Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WAMI"; \
+  ValueData: """{app}\App\WAMI.exe"" --tray"; Flags: uninsdeletevalue; Tasks: autostart
+
+[Run]
+; Engine service: create (fresh install) or re-point (update), then start.
+Filename: "{sys}\sc.exe"; Parameters: "create WAMI binPath= ""{app}\Engine\WamiEngine.exe"" start= auto DisplayName= ""WAMI - Who Ate My Internet"""; Flags: runhidden waituntilterminated
+Filename: "{sys}\sc.exe"; Parameters: "config WAMI binPath= ""{app}\Engine\WamiEngine.exe"" start= auto"; Flags: runhidden waituntilterminated
+Filename: "{sys}\sc.exe"; Parameters: "description WAMI ""Shows which apps use the internet, logs drops, runs Stream/Call mode. Everything stays on this PC."""; Flags: runhidden waituntilterminated
+Filename: "{sys}\sc.exe"; Parameters: "failure WAMI reset= 86400 actions= restart/5000/restart/5000/restart/30000"; Flags: runhidden waituntilterminated
+Filename: "{sys}\sc.exe"; Parameters: "start WAMI"; Flags: runhidden waituntilterminated
+Filename: "{app}\App\WAMI.exe"; Description: "Open WAMI now"; Flags: postinstall nowait skipifsilent runasoriginaluser
+
+[UninstallRun]
+; Stops the engine (which lifts its blocks), deletes the service and removes every change WAMI made.
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\cleanup.ps1"""; \
+  Flags: runhidden waituntilterminated; RunOnceId: "WamiCleanup"
+
+[UninstallDelete]
+; Leave nothing behind: history, settings, PIN hash, log file, and the install folder.
+Type: filesandordirs; Name: "{commonappdata}\WAMI"
+Type: filesandordirs; Name: "{app}"
+
+[Code]
+function HasDesktopRuntime10: Boolean;
+var
+  FindRec: TFindRec;
+begin
+  Result := False;
+  if FindFirst(ExpandConstant('{commonpf64}\dotnet\shared\Microsoft.WindowsDesktop.App\10.*'), FindRec) then
+  begin
+    Result := True;
+    FindClose(FindRec);
+  end;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := True;
+#if SelfContained == "false"
+  if not HasDesktopRuntime10 then
+  begin
+    MsgBox('This build of WAMI needs the .NET 10 Desktop Runtime.' + #13#10 +
+           'Get it free from https://dotnet.microsoft.com/download/dotnet/10.0 and run this setup again.',
+           mbError, MB_OK);
+    Result := False;
+  end;
+#endif
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if CurStep = ssInstall then
+  begin
+    { Updating: stop the old engine and tray app so their files can be replaced. }
+    Exec('powershell.exe', '-NoProfile -Command "Stop-Service WAMI -Force -ErrorAction SilentlyContinue"',
+         '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM WAMI.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
+end;

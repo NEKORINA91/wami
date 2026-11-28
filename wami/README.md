@@ -4,11 +4,11 @@
 
 It's built for a setup where a laptop runs on a phone hotspot with a capped mobile data plan. Every byte counts there, and "full bars" doesn't mean the internet works.
 
-> Status: **v0.1 — PC engine + dashboard.** The Android phone agent and PC ↔ phone pairing are next (see [ROADMAP](docs/ROADMAP.md)).
+> Status: **v0.2 — Windows app.** The Android phone agent and PC ↔ phone pairing come next (see [ROADMAP](docs/ROADMAP.md)).
 
 ---
 
-## What it does (v0.1, Windows 11)
+## What it does
 
 | | |
 |---|---|
@@ -16,90 +16,87 @@ It's built for a setup where a laptop runs on a phone hotspot with a capped mobi
 | **Who used it** | Data per app for today, yesterday, the last 7 days, and the last 30 days |
 | **Day by day** | Compare days: data used, number of drops, and average ping |
 | **Busy hours** | Ping, lost pings and drops for each hour of the day, so you can see when the tower is busy and the best time for big downloads |
-| **Drop detector** | Logs every time the internet *really* stops working, how long it lasted, and **where it broke**: the phone ↔ internet side (tower / carrier) or the laptop ↔ phone side (hotspot Wi-Fi) |
-| **Stream mode** | Your allowed apps (OBS, Chrome, games…) keep full speed. Windows Update gets slowed down. Any other app that tries to use the internet is blocked until you turn the mode off or restart. |
+| **Drop detector** | Logs every time the internet *really* stops, how long it lasted, and **where it broke**: the tower/carrier side, or the Wi-Fi link to your hotspot |
+| **Stream mode** | Your allowed apps (OBS, browser, games) keep full speed. Windows Update gets slowed down. Any other app that tries to use the internet is blocked until the mode ends or you restart. |
 | **Call mode** | The same, but with your call apps allowed |
-| **Pause an app** | Block one app by hand until you unpause it or restart the PC |
-| **Owner lock** | The dashboard and every control need your owner PIN (5 wrong tries = 5-minute lockout). Only a Windows administrator can reset it. |
+| **App picker** | Pick apps and games from a list (Start menu, running apps, Steam, Epic) instead of typing exe names. For games, WAMI allows the whole game folder so the launcher *and* the game both work. |
+| **"Blocked right now"** | If something stops working in a mode, it shows up with an **Allow** button |
+| **Pause an app** | Block one app by hand until you unpause it or restart |
+| **Owner lock** | The dashboard and every control need your owner PIN |
+| **Emergency stop** | One click turns WAMI fully off and removes every block |
 
-### Light by design
-- The **engine** is a small Windows service. It reads Windows' own network counters (the same source as Resource Monitor), so there's no driver and no packet capture.
-- The **dashboard** only does work while its window is open. When it's minimized or closed to the tray, it stops refreshing.
-- The internet check is one tiny ping every 5 seconds, about 2.5 MB of data per day. You can change this in Settings.
-
-### Private by design
-- **Nothing leaves your PC.** No account, no cloud, no telemetry.
-- WAMI only records **app name + bytes**: no websites, no URLs, no content.
-- History is stored in `C:\ProgramData\WAMI`, which only administrators can open.
+Light: the engine reads Windows' own network counters (no driver), and the dashboard only runs while it's open. Private: nothing ever leaves your PC (see [PRIVACY](PRIVACY.md)). Looks native: it follows your Windows light/dark setting.
 
 ---
 
-## Set up the repo (GitHub Desktop)
+## Install (for everyone)
 
-1. Unzip this folder somewhere, e.g. `Documents\GitHub\wami`.
-2. In GitHub Desktop: **File → Add local repository…** → pick the folder → when it says "not a Git repository", click **create a repository** there.
-3. Write a commit message like `Initial WAMI base`, then click **Commit to main**.
-4. Click **Publish repository** (choose public or private).
+1. Go to **[Releases](../../releases)** and download the latest `WAMI-Setup-x.y.z.exe`.
+2. Run it. Windows may show **"Windows protected your PC"** because the app isn't code-signed (signing certificates cost money). Click **More info → Run anyway**.
+3. WAMI opens. **Create your owner PIN.** Done.
 
-After that, every push builds automatically on GitHub (**Actions** tab), so you'll know right away if something breaks.
-
-## Install on your PC
-
-1. Install the **.NET 10 SDK** if you don't have it (Visual Studio 2026 already includes it): https://dotnet.microsoft.com/download/dotnet/10.0
-2. Open **PowerShell as administrator** inside the repo folder and run:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\pc\scripts\install.ps1
-   ```
-3. WAMI opens. **Create your owner PIN**, and you're in.
-
-Run the same command again any time to update to your latest code.
+**Uninstall:** Windows **Settings → Apps → Installed apps → WAMI → Uninstall**. It stops and removes the service, removes every firewall rule and Windows Update cap it made, and deletes all its data (history, settings, PIN, log). Nothing of WAMI is left behind.
 
 ### 🛑 Emergency stop
 If anything acts weird (an app can't connect, the internet seems blocked), use any of these:
-- the **WAMI Emergency Stop** shortcut on your desktop
+- **Start menu → WAMI Emergency Stop** (or the desktop shortcut)
 - **tray icon → Emergency stop**
-- double-click **`pc\scripts\PANIC.cmd`** in the repo (works even if WAMI was never installed properly)
+- in the repo: double-click **`pc\scripts\PANIC.cmd`**
 
-Click **Yes** when Windows asks for admin. It closes WAMI, **stops and disables the engine** (so it stays off after restarts), **removes every block**, and removes the Windows Update caps. It doesn't need your PIN or the engine, so it works even if WAMI is broken. Your history is kept. Run `install.ps1` again to turn WAMI back on.
-
-**Uninstall:** `.\pc\scripts\uninstall.ps1` (add `-KeepHistory` to keep your data).
-**Forgot your PIN:** `.\pc\scripts\reset-pin.ps1` (run it as administrator).
+Click **Yes** when Windows asks for admin. It closes WAMI, stops and **disables** the engine (so it stays off after restarts), and removes every block and Windows Update cap. It doesn't need the engine or your PIN, so it works even if WAMI is broken. Run the installer again to turn WAMI back on.
 
 ---
 
 ## Using it
 
-- **Tray icon** (purple **W**): right-click it to switch Normal / Stream / Call mode, lock, or open the dashboard.
-- **Live tab:** right-click an app → *Always allow in Stream mode* / *Call mode*. Use the **Pause** button to stop one app.
-- **Allow a whole games folder:** in Settings, add a line like `D:\Games\` (with the backslash at the end).
+- **Tray icon** (blue **W**): right-click it to switch Normal / Stream / Call mode, lock, emergency stop, or open the dashboard.
+- **Allowed apps & settings → + Add apps or games…**: pick from the list. Can't find a game? Start it first, and it appears under *Running*. You can also browse for an .exe or a folder.
+- **A game doesn't connect in Stream mode?** The Live tab shows **Blocked right now: game.exe [Allow]**. Click Allow and it works immediately.
+- **🔒 Lock** locks the dashboard. It needs your PIN to open again, like Win+L but just for WAMI. Modes keep running while it's locked.
 - **Busy hours** needs a day or two of history before it means anything.
 
 ### Common reasons the hotspot feels slow
 - **Closing the lid doesn't always stop the laptop.** Many Windows 11 laptops use *Modern Standby*: they stay online while "asleep" and keep downloading updates, Steam, or OneDrive syncs. Check *Who used it* the next morning.
-- **Windows shares updates with other PCs** (Delivery Optimization). Stream/Call mode turns that off while the mode is on.
-- **Set the hotspot as metered:** Settings → Network & internet → Wi-Fi → your hotspot → *Metered connection* ON. Windows then holds back big downloads by itself.
-- **Full bars ≠ working internet.** If the *Drops* tab says "Carrier / tower" again and again at the same hours, the problem is the tower being busy, not your apps.
+- **Windows shares updates with other PCs** (Delivery Optimization). Stream/Call mode turns that off while a mode is on.
+- **Set the hotspot as metered:** Settings → Network & internet → Wi-Fi → your hotspot → *Metered connection* ON.
+- **Full bars ≠ working internet.** If *Drops* says "Carrier / tower" again and again at the same hours, the tower is busy. It's not your apps.
 
 ---
 
-## Project layout
+## For developers
+
+**Build:** open `pc\Wami.sln` in Visual Studio 2022/2026 (with the *.NET desktop development* workload) or VS Code + C# Dev Kit. Needs the .NET 10 SDK.
+
+**Install your own build** (admin PowerShell, in the repo folder):
+```powershell
+powershell -ExecutionPolicy Bypass -File .\pc\scripts\install.ps1
+```
+Remove it with `pc\scripts\uninstall.ps1`. Forgot the PIN: `pc\scripts\reset-pin.ps1`.
+
+**Making a release (installer):** in GitHub Desktop open **History**, right-click the latest commit, choose **Create Tag…** and name it e.g. `v0.2.0`, then click **Push origin**. GitHub Actions builds `WAMI-Setup-0.2.0.exe` and attaches it to a new Release. To build the installer locally instead, install [Inno Setup 6](https://jrsoftware.org/isdl.php) and run `installer\build-installer.ps1`.
 
 ```
-pc/
-  src/Wami.Shared   messages between app and engine (pipe protocol)
-  src/Wami.Engine   Windows service: traffic monitor, pings, history, modes, owner lock
-  src/Wami.App      tray icon + dashboard (WPF)
-  scripts/          install / uninstall / reset-pin
-android/            phone agent (planned - Kotlin, Android 13)
-docs/               architecture, phone pairing security design, roadmap
+pc/src/Wami.Shared   messages between app and engine
+pc/src/Wami.Engine   Windows service: traffic monitor, pings, history, modes, owner lock
+pc/src/Wami.App      tray icon + dashboard (WPF), app picker, themes
+pc/scripts/          dev install / uninstall / reset-pin / emergency stop
+installer/           Inno Setup script + uninstall cleanup
+android/             phone agent (planned)
+docs/                architecture, phone pairing security design, roadmap
 ```
 
-Read more: [Architecture](docs/ARCHITECTURE.md) · [Phone pairing & security](docs/PHONE-PAIRING.md) · [Roadmap](docs/ROADMAP.md)
+Read more: [Architecture](docs/ARCHITECTURE.md) · [Phone pairing & security](docs/PHONE-PAIRING.md) · [Roadmap](docs/ROADMAP.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
-## Known limits (v0.1)
+## Known limits
 - Blocking uses Windows Defender Firewall. If you use a third-party firewall, blocking won't work.
-- "Slower but not blocked" for normal apps needs a packet-shaping driver (WinDivert). That's planned. For now, non-allowed apps are **blocked**, and only Windows Update is **slowed**.
-- A blocked app's already-open TCP connections are cut. Some apps using QUIC/UDP (e.g. a video already playing) can take a few seconds to stop.
+- "Slower but not blocked" for normal apps is planned (it needs a packet-shaping driver). For now, apps that aren't allowed are **blocked**, and only Windows Update is **slowed**.
+- An app already streaming over QUIC/UDP can take a few seconds to stop after it's blocked.
+
+## Responsible use & disclaimer
+- Only install and use WAMI on devices you own or are allowed to manage. It's built to manage **your** PC's internet. It's not a tool for watching other people.
+- WAMI changes Windows Firewall rules and Windows Update settings while a mode is on. It always undoes them, and the Emergency Stop and uninstaller undo them too. Still, you use it at your own risk.
+- WAMI is provided **"as is", without warranty of any kind**, under the [MIT License](LICENSE). The authors aren't liable for any damage, data loss, data charges or downtime from using it.
+- WAMI is an independent hobby project. It isn't affiliated with Microsoft, your mobile carrier, or any app it detects, and all product names belong to their owners.
 
 ## License
 MIT. See [LICENSE](LICENSE).

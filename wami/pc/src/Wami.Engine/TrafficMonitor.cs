@@ -33,7 +33,9 @@ public sealed class TrafficMonitor : IDisposable
         {
             // Windows 8+ allows a named private kernel session; an old one with the
             // same name (e.g. after a crash) is replaced automatically.
-            _session = new TraceEventSession("WAMI-Net") { StopOnDispose = true };
+            // BufferSizeMB: the default is 64 MB of kernel buffers - far more than
+            // network counters need. 4 MB keeps WAMI light.
+            _session = new TraceEventSession("WAMI-Net") { StopOnDispose = true, BufferSizeMB = 4 };
             _session.EnableKernelProvider(KernelTraceEventParser.Keywords.NetworkTCPIP);
 
             var k = _session.Source.Kernel;

@@ -1,17 +1,18 @@
 <Window x:Class="Wami.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WAMI - Who Ate My Internet" Width="1000" Height="700" MinWidth="760" MinHeight="520"
-        Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13"
+        Title="WAMI - Who Ate My Internet" Width="1020" Height="720" MinWidth="780" MinHeight="540"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
+        FontFamily="{StaticResource UiFont}" FontSize="13"
         WindowStartupLocation="CenterScreen">
     <Grid>
 
         <!-- ============ LOCK SCREEN ============ -->
         <Grid x:Name="LockPanel">
-            <Border Background="{StaticResource Panel}" CornerRadius="14" Padding="32" Width="380"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
+            <Border Background="{DynamicResource Panel}" CornerRadius="10" Padding="32" Width="390"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{DynamicResource Line}" BorderThickness="1">
                 <StackPanel>
-                    <TextBlock Text="WAMI" FontSize="34" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+                    <TextBlock Text="WAMI" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Accent}"/>
                     <TextBlock Text="Who Ate My Internet" Style="{StaticResource MutedText}" Margin="0,0,0,22"/>
                     <TextBlock x:Name="LockTitle" Text="Enter your owner PIN" Style="{StaticResource H2}"/>
                     <TextBlock x:Name="LockHint" Style="{StaticResource MutedText}" Margin="0,0,0,10"
@@ -22,7 +23,7 @@
                                Visibility="Collapsed" Margin="0,-4,0,8" FontSize="11"/>
                     <Button x:Name="UnlockButton" Content="Unlock" Style="{StaticResource Primary}" Margin="0,4,0,0"
                             HorizontalAlignment="Stretch" Click="UnlockButton_Click"/>
-                    <TextBlock x:Name="LockError" Foreground="{StaticResource Bad}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    <TextBlock x:Name="LockError" Foreground="{DynamicResource Bad}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                     <Button x:Name="RetryButton" Content="Try connecting again" Visibility="Collapsed" Margin="0,8,0,0"
                             HorizontalAlignment="Left" Click="RetryButton_Click"/>
                 </StackPanel>
@@ -38,7 +39,8 @@
             </Grid.RowDefinitions>
 
             <!-- Header: status, speeds, modes -->
-            <Border Grid.Row="0" Background="{StaticResource Panel}" CornerRadius="12" Padding="16,12" Margin="0,0,0,10">
+            <Border Grid.Row="0" Background="{DynamicResource Panel}" CornerRadius="10" Padding="16,12" Margin="0,0,0,10"
+                    BorderBrush="{DynamicResource Line}" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -47,21 +49,25 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="WAMI" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Accent}" Margin="0,0,12,0"/>
-                            <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="WAMI" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource Accent}" Margin="0,0,12,0"/>
+                            <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <TextBlock x:Name="StatusText" Text="Checking..." VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
-                        <TextBlock x:Name="SubStatus" Style="{StaticResource MutedText}" FontSize="11" Margin="0,4,0,0"/>
+                        <TextBlock x:Name="SubStatus" Style="{StaticResource MutedText}" FontSize="11.5" Margin="0,4,0,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,20,0">
-                        <TextBlock x:Name="DownText" Text="↓ -" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Down}" Margin="0,0,14,0"/>
-                        <TextBlock x:Name="UpText" Text="↑ -" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Up}"/>
+                        <TextBlock x:Name="DownText" Text="↓ -" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Down}" Margin="0,0,14,0"/>
+                        <TextBlock x:Name="UpText" Text="↑ -" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Up}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="ModeOffButton" Content="Normal" Tag="off" Click="Mode_Click"/>
-                        <Button x:Name="ModeStreamButton" Content="Stream mode" Tag="stream" Click="Mode_Click"/>
-                        <Button x:Name="ModeCallButton" Content="Call mode" Tag="call" Click="Mode_Click"/>
-                        <Button Content="Lock" Click="Lock_Click" Margin="10,0,0,0"/>
+                        <Button x:Name="ModeOffButton" Content="Normal" Tag="off" Click="Mode_Click"
+                                ToolTip="Everything allowed"/>
+                        <Button x:Name="ModeStreamButton" Content="Stream mode" Tag="stream" Click="Mode_Click"
+                                ToolTip="Only your Stream apps get the internet (edit them in Settings)"/>
+                        <Button x:Name="ModeCallButton" Content="Call mode" Tag="call" Click="Mode_Click"
+                                ToolTip="Only your Call apps get the internet (edit them in Settings)"/>
+                        <Button Content="🔒 Lock" Click="Lock_Click" Margin="10,0,0,0"
+                                ToolTip="Lock the dashboard - it needs your PIN to open again (like Win+L, but for WAMI). Modes keep running."/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -73,7 +79,7 @@
                 <Button x:Name="NavDays" Content="Day by day" Tag="Days" Click="Nav_Click"/>
                 <Button x:Name="NavHours" Content="Busy hours" Tag="Hours" Click="Nav_Click"/>
                 <Button x:Name="NavDrops" Content="Drops" Tag="Drops" Click="Nav_Click"/>
-                <Button x:Name="NavSettings" Content="Settings" Tag="Settings" Click="Nav_Click"/>
+                <Button x:Name="NavSettings" Content="Allowed apps &amp; settings" Tag="Settings" Click="Nav_Click"/>
             </StackPanel>
 
             <!-- LIVE -->
@@ -84,18 +90,42 @@
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <Border Grid.Row="0" Background="{StaticResource Panel}" CornerRadius="12" Padding="10">
+                <Border Grid.Row="0" Background="{DynamicResource Panel}" CornerRadius="10" Padding="10"
+                        BorderBrush="{DynamicResource Line}" BorderThickness="1">
                     <Grid>
                         <Canvas x:Name="GraphCanvas" ClipToBounds="True" SizeChanged="GraphCanvas_SizeChanged">
-                            <Polyline x:Name="DownLine" Stroke="{StaticResource Down}" StrokeThickness="2"/>
-                            <Polyline x:Name="UpLine" Stroke="{StaticResource Up}" StrokeThickness="1.5"/>
+                            <Polyline x:Name="DownLine" Stroke="{DynamicResource Down}" StrokeThickness="2"/>
+                            <Polyline x:Name="UpLine" Stroke="{DynamicResource Up}" StrokeThickness="1.5"/>
                         </Canvas>
                         <TextBlock x:Name="GraphMax" Style="{StaticResource MutedText}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top"/>
                         <TextBlock Text="last 2 minutes" Style="{StaticResource MutedText}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
                     </Grid>
                 </Border>
-                <TextBlock x:Name="ModeNotice" Grid.Row="1" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Margin="2,8,0,4"/>
-                <ListView x:Name="LiveList" Grid.Row="2" Margin="0,4,0,0" ContextMenuOpening="LiveList_ContextMenuOpening">
+
+                <!-- Mode notice + apps blocked by the mode right now, with one-click Allow -->
+                <StackPanel Grid.Row="1" Margin="0,8,0,4">
+                    <TextBlock x:Name="ModeNotice" Foreground="{DynamicResource Warn}" TextWrapping="Wrap"/>
+                    <ItemsControl x:Name="BlockedList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                                        CornerRadius="6" Padding="8,4" Margin="0,6,6,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="⛔" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding App}" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding Path}"/>
+                                        <Button Content="Allow" Tag="{Binding Path}" Style="{StaticResource Small}" Margin="0"
+                                                Click="AllowBlocked_Click" ToolTip="Add it to this mode's allowed apps and unblock it now"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <ListView x:Name="LiveList" Grid.Row="2" Margin="0,6,0,0" ContextMenuOpening="LiveList_ContextMenuOpening">
                     <ListView.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="Always allow in Stream mode" Click="AllowStream_Click"/>
@@ -120,6 +150,7 @@
                         </GridView>
                     </ListView.View>
                 </ListView>
+
                 <StackPanel Grid.Row="3" Margin="0,8,0,0">
                     <TextBlock x:Name="PausedTitle" Text="Paused by you (until you unpause or restart the PC)" Style="{StaticResource MutedText}" Visibility="Collapsed"/>
                     <ItemsControl x:Name="PausedList">
@@ -128,10 +159,11 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{StaticResource PanelHi}" CornerRadius="8" Padding="8,4" Margin="0,4,6,0">
+                                <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                                        CornerRadius="6" Padding="8,4" Margin="0,4,6,0">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding App}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                        <Button Content="Unpause" Tag="{Binding Path}" Style="{StaticResource Small}" Click="Unpause_Click"/>
+                                        <TextBlock Text="{Binding App}" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="{Binding Path}"/>
+                                        <Button Content="Unpause" Tag="{Binding Path}" Style="{StaticResource Small}" Margin="0" Click="Unpause_Click"/>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
@@ -160,11 +192,11 @@
                             <GridViewColumn Header="Downloaded" Width="110" DisplayMemberBinding="{Binding Down}"/>
                             <GridViewColumn Header="Uploaded" Width="110" DisplayMemberBinding="{Binding Up}"/>
                             <GridViewColumn Header="Total" Width="110" DisplayMemberBinding="{Binding Total}"/>
-                            <GridViewColumn Header="Share" Width="200">
+                            <GridViewColumn Header="Share" Width="210">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
-                                            <Rectangle Width="{Binding Bar}" Height="10" Fill="{StaticResource Accent}" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/>
+                                            <Rectangle Width="{Binding Bar}" Height="8" Fill="{DynamicResource Accent}" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding Percent}" Margin="6,0,0,0" Style="{StaticResource MutedText}"/>
                                         </StackPanel>
                                     </DataTemplate>
@@ -218,7 +250,7 @@
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal">
-                                            <Rectangle Width="{Binding Bar}" Height="10" Fill="{Binding BarColor}" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/>
+                                            <Rectangle Width="{Binding Bar}" Height="8" Fill="{Binding BarColor}" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding Ping}" Margin="6,0,0,0"/>
                                         </StackPanel>
                                     </DataTemplate>
@@ -251,50 +283,113 @@
                 </ListView>
             </Grid>
 
-            <!-- SETTINGS -->
+            <!-- ALLOWED APPS & SETTINGS -->
             <ScrollViewer x:Name="SettingsView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel MaxWidth="720" HorizontalAlignment="Left">
-                    <TextBlock Text="Stream mode - allowed apps" Style="{StaticResource H2}"/>
-                    <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,6"
-                               Text="One per line. An exe name (obs64.exe) or a folder ending with \ (D:\Games\) to allow every game in it. Everything else that tries to use the internet gets blocked while the mode is on. Windows itself is never blocked, only Windows Update gets slowed."/>
-                    <TextBox x:Name="StreamAllowBox" AcceptsReturn="True" Height="110" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16"/>
+                <StackPanel MaxWidth="760" HorizontalAlignment="Left" Margin="0,0,12,0">
 
-                    <TextBlock Text="Call mode - allowed apps" Style="{StaticResource H2}"/>
-                    <TextBox x:Name="CallAllowBox" AcceptsReturn="True" Height="110" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16"/>
+                    <!-- Stream allow list -->
+                    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="Stream mode - allowed apps" Style="{StaticResource H2}"/>
+                                <Button Content="+ Add apps or games..." Style="{StaticResource Primary}" HorizontalAlignment="Right" Margin="0"
+                                        Tag="stream" Click="AddApps_Click"/>
+                            </Grid>
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,8"
+                                       Text="These keep full speed. Everything else that tries to use the internet is blocked while Stream mode is on. Windows itself is never blocked - Windows Update just gets slowed."/>
+                            <ItemsControl x:Name="StreamAllowList" Tag="stream">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,6">
+                                            <Grid>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource MutedText}" FontSize="11.5"/>
+                                                </StackPanel>
+                                                <Button Content="Remove" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                        Margin="0" Tag="{Binding Entry}" Click="RemoveStream_Click"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
 
-                    <Grid Margin="0,0,0,16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="260"/>
-                            <ColumnDefinition Width="100"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition/>
-                            <RowDefinition/>
-                            <RowDefinition/>
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="Windows Update cap during modes (KB/s)" VerticalAlignment="Center" Margin="0,4"/>
-                        <TextBox x:Name="WuCapBox" Grid.Column="1" Margin="0,4"/>
-                        <TextBlock Grid.Column="2" Text="0 = don't touch Windows Update" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                        <TextBlock Grid.Row="1" Text="Internet check every (seconds)" VerticalAlignment="Center" Margin="0,4"/>
-                        <TextBox x:Name="ProbeBox" Grid.Row="1" Grid.Column="1" Margin="0,4"/>
-                        <TextBlock Grid.Row="1" Grid.Column="2" Text="5 s ≈ 2.5 MB of data per day" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                        <TextBlock Grid.Row="2" Text="Keep history for (days)" VerticalAlignment="Center" Margin="0,4"/>
-                        <TextBox x:Name="KeepDaysBox" Grid.Row="2" Grid.Column="1" Margin="0,4"/>
-                    </Grid>
+                    <!-- Call allow list -->
+                    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="Call mode - allowed apps" Style="{StaticResource H2}"/>
+                                <Button Content="+ Add apps..." Style="{StaticResource Primary}" HorizontalAlignment="Right" Margin="0"
+                                        Tag="call" Click="AddApps_Click"/>
+                            </Grid>
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,8"
+                                       Text="Your call apps (Discord, WhatsApp, Teams, your browser for Meet...)."/>
+                            <ItemsControl x:Name="CallAllowList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,6">
+                                            <Grid>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Detail}" Style="{StaticResource MutedText}" FontSize="11.5"/>
+                                                </StackPanel>
+                                                <Button Content="Remove" Style="{StaticResource Small}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                        Margin="0" Tag="{Binding Entry}" Click="RemoveCall_Click"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
-                        <Button Content="Save settings" Style="{StaticResource Primary}" Click="SaveSettings_Click"/>
-                        <TextBlock x:Name="SettingsMsg" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                    </StackPanel>
+                    <TextBlock x:Name="ListsMsg" Margin="2,0,0,12" TextWrapping="Wrap"/>
 
-                    <TextBlock Text="Change owner PIN" Style="{StaticResource H2}"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <PasswordBox x:Name="NewPin1" Width="160" Margin="0,0,8,0"/>
-                        <PasswordBox x:Name="NewPin2" Width="160" Margin="0,0,8,0"/>
-                        <Button Content="Change PIN" Click="ChangePin_Click"/>
-                    </StackPanel>
-                    <TextBlock x:Name="PinMsg" Margin="0,0,0,24"/>
+                    <!-- Other settings -->
+                    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Other settings" Style="{StaticResource H2}"/>
+                            <Grid Margin="0,4,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="270"/>
+                                    <ColumnDefinition Width="100"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Windows Update cap during modes (KB/s)" VerticalAlignment="Center" Margin="0,4"/>
+                                <TextBox x:Name="WuCapBox" Grid.Column="1" Margin="0,4"/>
+                                <TextBlock Grid.Column="2" Text="0 = don't touch Windows Update" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock Grid.Row="1" Text="Internet check every (seconds)" VerticalAlignment="Center" Margin="0,4"/>
+                                <TextBox x:Name="ProbeBox" Grid.Row="1" Grid.Column="1" Margin="0,4"/>
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="5 s ≈ 2.5 MB of data per day" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                <TextBlock Grid.Row="2" Text="Keep history for (days)" VerticalAlignment="Center" Margin="0,4"/>
+                                <TextBox x:Name="KeepDaysBox" Grid.Row="2" Grid.Column="1" Margin="0,4"/>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Save" Style="{StaticResource Primary}" Click="SaveSettings_Click"/>
+                                <TextBlock x:Name="SettingsMsg" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- PIN -->
+                    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Change owner PIN" Style="{StaticResource H2}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
+                                <PasswordBox x:Name="NewPin1" Width="160" Margin="0,0,8,0"/>
+                                <PasswordBox x:Name="NewPin2" Width="160" Margin="0,0,8,0"/>
+                                <Button Content="Change PIN" Click="ChangePin_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="PinMsg"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

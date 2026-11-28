@@ -14,6 +14,12 @@ public sealed class WindowsUpdateThrottle
 {
     private const string KeyPath = @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization";
     private const string BackupKey = "doBackup";
+
+    /// <summary>
+    /// Marker file that exists only while WAMI's caps are in place. The emergency stop and the
+    /// uninstaller check it, so they only remove Windows Update policy values that WAMI set.
+    /// </summary>
+    private static string Flag => Path.Combine(Paths.DataDir, "wu-capped.flag");
     private static readonly string[] Values =
     {
         "DOMaxBackgroundDownloadBandwidth",  // KB/s
@@ -44,6 +50,7 @@ public sealed class WindowsUpdateThrottle
             key.SetValue("DOMaxBackgroundDownloadBandwidth", capKBps, RegistryValueKind.DWord);
             key.SetValue("DOMaxForegroundDownloadBandwidth", Math.Max(capKBps * 4, capKBps), RegistryValueKind.DWord);
             key.SetValue("DODownloadMode", 0, RegistryValueKind.DWord);
+            try { File.WriteAllText(Flag, "WAMI capped Windows Update. Removed when the cap is lifted."); } catch { }
             RestartDeliveryOptimization();
             _log.LogInformation("Windows Update capped at {Cap} KB/s", capKBps);
         }
@@ -67,7 +74,11 @@ public sealed class WindowsUpdateThrottle
             _log.LogInformation("Windows Update limits restored");
         }
         catch (Exception ex) { _log.LogWarning(ex, "Could not restore Windows Update limits"); }
-        finally { _store.Set(BackupKey, null); }
+        finally
+        {
+            _store.Set(BackupKey, null);
+            try { File.Delete(Flag); } catch { }
+        }
     }
 
     /// <summary>

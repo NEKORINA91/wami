@@ -15,6 +15,13 @@ var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddWindowsService(o => o.ServiceName = "WAMI");
 
+// Log only to our own small file (no Windows Event Log entries = nothing left after uninstall).
+Paths.EnsureDataDir();
+builder.Logging.ClearProviders();
+builder.Logging.AddProvider(new FileLoggerProvider(Path.Combine(Paths.DataDir, "wami.log")));
+if (!Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
+    builder.Logging.AddSimpleConsole(); // running by hand for testing
+
 builder.Services.AddSingleton<Store>();
 builder.Services.AddSingleton<OwnerAuth>();
 builder.Services.AddSingleton<ProcessNames>();

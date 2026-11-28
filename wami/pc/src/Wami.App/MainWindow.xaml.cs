@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Wami.Shared;
 
@@ -29,30 +29,33 @@ public partial class MainWindow : Window
     private string _period = "today";
     private int _hoursRange = 7;
     private int _lastDrops = -1;
+    private LinkState _lastState = LinkState.Unknown;
     private DateTime _lastHistoryRefresh = DateTime.MinValue;
     private HashSet<string> _paused = new(StringComparer.OrdinalIgnoreCase);
-    private LinkState _lastState = LinkState.Unknown;
+    private LiveSnapshot? _lastLive;
+    private WamiSettings? _settings;
 
     public MainWindow()
     {
         InitializeComponent();
         LiveList.ItemsSource = _liveRows;
         _timer.Tick += async (_, _) => await TickAsync();
+        SourceInitialized += (_, _) => Theme.TitleBar(this);
         Loaded += async (_, _) => await CheckEngineAsync();
-        Closing += OnClosing;
+        Closed += (_, _) => _timer.Stop();
         LiveList.ContextMenu.Closed += (_, _) => _menuOpen = false;
     }
 
     // ================= lock screen =================
 
-    private async System.Threading.Tasks.Task CheckEngineAsync()
+    private async Task CheckEngineAsync()
     {
         LockError.Text = "";
         RetryButton.Visibility = Visibility.Collapsed;
         var r = await App.Engine.SendAsync(Cmd.Hello);
         if (!r.Ok)
         {
-            LockError.Text = r.Error + "\n\nInstall it with scripts\\install.ps1 (see README).";
+            LockError.Text = r.Error + "\n\nIs WAMI installed? Use the WAMI installer, or run pc\\scripts\\install.ps1 (see README).";
             RetryButton.Visibility = Visibility.Visible;
             UnlockButton.IsEnabled = false;
             return;
@@ -125,34 +128,23 @@ public partial class MainWindow : Window
         ShowLock();
     }
 
-    private void OnClosing(object? sender, CancelEventArgs e)
-    {
-        if (App.Exiting) { _timer.Stop(); return; }
-        // Closing the window just hides it - WAMI stays in the tray.
-        e.Cancel = true;
-        Hide();
-    }
-
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
-        // Don't refresh the dashboard while minimized: saves CPU while you game/stream.
-        if (WindowState == WindowState.Minimized) _timer.Stop();
+        // Don't refresh while minimized, and give memory back: saves RAM/CPU while you game.
+        if (WindowState == WindowState.Minimized)
+        {
+            _timer.Stop();
+            App.TrimMemory();
+        }
         else if (App.Engine.Unlocked && DashPanel.Visibility == Visibility.Visible) _timer.Start();
-    }
-
-    protected override void OnActivated(EventArgs e)
-    {
-        base.OnActivated(e);
-        if (IsVisible && App.Engine.Unlocked && DashPanel.Visibility == Visibility.Visible) _timer.Start();
     }
 
     // ================= live refresh =================
 
-    private async System.Threading.Tasks.Task TickAsync()
+    private async Task TickAsync()
     {
-        if (_busy) return;
-        if (!IsVisible) { _timer.Stop(); return; }
+        if (_busy || !IsVisible) return;
         _busy = true;
         try
         {
@@ -161,14 +153,15 @@ public partial class MainWindow : Window
             {
                 if (!App.Engine.Unlocked) { ShowLock(); return; }
                 StatusText.Text = r.Error;
-                StatusDot.Fill = (Brush)FindResource("Bad");
+                StatusDot.SetResourceReference(Shape.FillProperty, "Bad");
                 return;
             }
 
             var live = r.As<LiveSnapshot>()!;
+            _lastLive = live;
             UpdateHeader(live);
             UpdateGraph(live);
-            if (_view == "Live" && !_menuOpen) UpdateLiveList(live);
+            if (_view == "Live" && !_menuOpen) UpdateLiveLists(live);
 
             if (_view != "Live" && _view != "Settings" && DateTime.UtcNow - _lastHistoryRefresh > TimeSpan.FromSeconds(30))
                 await RefreshViewAsync();
@@ -179,7 +172,7 @@ public partial class MainWindow : Window
     private void UpdateHeader(LiveSnapshot live)
     {
         StatusText.Text = Format.State(live.Probe);
-        StatusDot.Fill = (Brush)FindResource(live.Probe.State switch
+        StatusDot.SetResourceReference(Shape.FillProperty, live.Probe.State switch
         {
             LinkState.Online => "Good",
             LinkState.Unknown => "Muted",
@@ -189,7 +182,7 @@ public partial class MainWindow : Window
         var sub = $"Drops today: {live.Probe.DropsToday}";
         if (live.Probe.HotspotLatencyMs is int hs) sub += $"  ·  phone hotspot {hs} ms";
         if (live.Probe.LastDropUtc is long ld) sub += $"  ·  last drop {Format.Local(ld)}";
-        if (!live.PerAppAvailable) sub += "  ·  per-app tracking OFF (engine needs to run as the WAMI service)";
+        if (!live.PerAppAvailable) sub += "  ·  per-app tracking OFF (the engine must run as the WAMI service)";
         SubStatus.Text = sub;
 
         DownText.Text = "↓ " + Format.Speed(live.DownBps);
@@ -201,24 +194,26 @@ public partial class MainWindow : Window
 
         ModeNotice.Text = live.Mode == Mode.Off
             ? ""
-            : $"{(live.Mode == Mode.Stream ? "Stream" : "Call")} mode is on: {live.BlockedNow.Count} app(s) blocked"
-              + (live.WindowsSlowed ? ", Windows Update slowed down." : ".")
-              + " Right-click an app to always allow it.";
+            : $"{(live.Mode == Mode.Stream ? "Stream" : "Call")} mode is on"
+              + (live.WindowsSlowed ? " · Windows Update slowed" : "")
+              + (live.BlockedNow.Count > 0 ? $" · blocked right now ({live.BlockedNow.Count}) - something not working? Click Allow:" : " · nothing blocked yet");
 
-        // Tray message when the connection breaks (so you know it's not your apps).
-        if (_lastDrops >= 0 && live.Probe.DropsToday > _lastDrops && Application.Current is App app)
-            app.Notify("Internet dropped", Format.State(live.Probe));
-        if (_lastState != LinkState.Online && _lastState != LinkState.Unknown && live.Probe.State == LinkState.Online
-            && Application.Current is App app2)
-            app2.Notify("Back online", Format.State(live.Probe));
+        // Tray message when the connection breaks / comes back.
+        if (Application.Current is App app)
+        {
+            if (_lastDrops >= 0 && live.Probe.DropsToday > _lastDrops)
+                app.Notify("Internet dropped", Format.State(live.Probe));
+            if (_lastState is LinkState.CarrierProblem or LinkState.HotspotProblem && live.Probe.State == LinkState.Online)
+                app.Notify("Back online", Format.State(live.Probe));
+        }
         _lastDrops = live.Probe.DropsToday;
         _lastState = live.Probe.State;
     }
 
-    private void Highlight(Button b, bool on)
+    private static void Highlight(Button b, bool on)
     {
-        b.Background = (Brush)FindResource(on ? "Accent" : "PanelHi");
-        b.Foreground = on ? (Brush)FindResource("Bg") : (Brush)FindResource("Text");
+        b.SetResourceReference(BackgroundProperty, on ? "Accent" : "PanelHi");
+        b.SetResourceReference(ForegroundProperty, on ? "AccentText" : "Text");
     }
 
     private void UpdateGraph(LiveSnapshot live)
@@ -253,7 +248,7 @@ public partial class MainWindow : Window
         UpLine.Points = up;
     }
 
-    private void UpdateLiveList(LiveSnapshot live)
+    private void UpdateLiveLists(LiveSnapshot live)
     {
         _paused = new HashSet<string>(live.Paused, StringComparer.OrdinalIgnoreCase);
         var blocked = new HashSet<string>(live.BlockedNow, StringComparer.OrdinalIgnoreCase);
@@ -279,7 +274,11 @@ public partial class MainWindow : Window
         }
         while (_liveRows.Count > rows.Count) _liveRows.RemoveAt(_liveRows.Count - 1);
 
-        PausedList.ItemsSource = live.Paused.Select(p => new LiveRow { App = Path.GetFileName(p), Path = p }).ToList();
+        BlockedList.ItemsSource = live.BlockedNow
+            .Select(p => new LiveRow { App = AppCatalog.FriendlyName(p), Path = p })
+            .ToList();
+
+        PausedList.ItemsSource = live.Paused.Select(p => new LiveRow { App = System.IO.Path.GetFileName(p), Path = p }).ToList();
         PausedTitle.Visibility = live.Paused.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -289,7 +288,7 @@ public partial class MainWindow : Window
     {
         var mode = (string)((Button)sender).Tag;
         var r = await App.Engine.SendAsync(Cmd.SetMode, "mode", mode);
-        if (!r.Ok) MessageBox.Show(r.Error, "WAMI");
+        if (!r.Ok) MessageBox.Show(this, r.Error, "WAMI");
         await TickAsync();
     }
 
@@ -298,7 +297,7 @@ public partial class MainWindow : Window
         if (((Button)sender).Tag is not string path) return;
         var pausing = !_paused.Contains(path);
         var r = await App.Engine.SendAsync(pausing ? Cmd.Pause : Cmd.Unpause, "path", path);
-        if (!r.Ok) MessageBox.Show(r.Error, "WAMI");
+        if (!r.Ok) MessageBox.Show(this, r.Error, "WAMI");
         await TickAsync();
     }
 
@@ -309,31 +308,30 @@ public partial class MainWindow : Window
         await TickAsync();
     }
 
+    /// <summary>"Allow" on an app the current mode blocked: adds it to that mode's list, which unblocks it now.</summary>
+    private async void AllowBlocked_Click(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).Tag is not string path || _lastLive == null || _lastLive.Mode == Mode.Off) return;
+        await AddEntriesAsync(_lastLive.Mode == Mode.Stream, new[] { AllowRules.EntryForExe(path) });
+        await TickAsync();
+    }
+
     private void LiveList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         _menuTarget = LiveList.SelectedItem as LiveRow;
-        if (_menuTarget == null) { e.Handled = true; return; }
+        if (_menuTarget?.Path == null) { e.Handled = true; return; }
         _menuOpen = true;
     }
 
-    private async void AllowStream_Click(object sender, RoutedEventArgs e) => await AllowAsync(stream: true);
-    private async void AllowCall_Click(object sender, RoutedEventArgs e) => await AllowAsync(stream: false);
+    private async void AllowStream_Click(object sender, RoutedEventArgs e) => await AllowMenuTargetAsync(stream: true);
+    private async void AllowCall_Click(object sender, RoutedEventArgs e) => await AllowMenuTargetAsync(stream: false);
 
-    private async System.Threading.Tasks.Task AllowAsync(bool stream)
+    private async Task AllowMenuTargetAsync(bool stream)
     {
         var target = _menuTarget;
         _menuOpen = false;
         if (target?.Path == null) return;
-
-        var r = await App.Engine.SendAsync(Cmd.GetSettings);
-        if (!r.Ok) { MessageBox.Show(r.Error, "WAMI"); return; }
-        var s = r.As<WamiSettings>()!;
-        var list = stream ? s.StreamAllow : s.CallAllow;
-        var exe = Path.GetFileName(target.Path);
-        if (!list.Contains(exe, StringComparer.OrdinalIgnoreCase)) list.Add(exe);
-
-        var save = await App.Engine.SendAsync(Cmd.SaveSettings, "settings", JsonSerializer.Serialize(s, Pipe.Json));
-        if (!save.Ok) MessageBox.Show(save.Error, "WAMI");
+        await AddEntriesAsync(stream, new[] { AllowRules.EntryForExe(target.Path) });
         await TickAsync();
     }
 
@@ -362,10 +360,14 @@ public partial class MainWindow : Window
         SettingsView.Visibility = view == "Settings" ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var b in new[] { NavLive, NavUsage, NavDays, NavHours, NavDrops, NavSettings })
-            b.BorderBrush = (Brush)FindResource((string)b.Tag == view ? "Accent" : "Line");
+        {
+            var on = (string)b.Tag == view;
+            b.SetResourceReference(BackgroundProperty, on ? "Selected" : "PanelHi");
+            b.SetResourceReference(BorderBrushProperty, on ? "Accent" : "Line");
+        }
     }
 
-    private async System.Threading.Tasks.Task RefreshViewAsync()
+    private async Task RefreshViewAsync()
     {
         _lastHistoryRefresh = DateTime.UtcNow;
         switch (_view)
@@ -384,7 +386,7 @@ public partial class MainWindow : Window
         await LoadUsageAsync();
     }
 
-    private async System.Threading.Tasks.Task LoadUsageAsync()
+    private async Task LoadUsageAsync()
     {
         var now = DateTimeOffset.Now;
         var today = new DateTimeOffset(DateTime.Today);
@@ -418,13 +420,14 @@ public partial class MainWindow : Window
         }).ToList();
     }
 
-    private async System.Threading.Tasks.Task LoadDaysAsync()
+    private async Task LoadDaysAsync()
     {
         var r = await App.Engine.SendAsync(Cmd.Daily, "days", "30");
         if (!r.Ok) { if (!App.Engine.Unlocked) ShowLock(); return; }
-        DaysList.ItemsSource = (r.As<List<DayRow>>() ?? new()).Select(d => new
+        DaysList.ItemsSource = (r.As<List<DayRow>>() ?? new()).Select(d => new DayVm
         {
-            Day = DateTime.TryParseExact(d.Date, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var dt) ? dt.ToString("ddd dd MMM") : d.Date,
+            Day = DateTime.TryParseExact(d.Date, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var dt)
+                ? dt.ToString("ddd dd MMM") : d.Date,
             Down = Format.Bytes(d.Down),
             Up = Format.Bytes(d.Up),
             Total = Format.Bytes(d.Down + d.Up),
@@ -439,7 +442,7 @@ public partial class MainWindow : Window
         await LoadHoursAsync();
     }
 
-    private async System.Threading.Tasks.Task LoadHoursAsync()
+    private async Task LoadHoursAsync()
     {
         var r = await App.Engine.SendAsync(Cmd.Hourly, "days", _hoursRange.ToString());
         if (!r.Ok) { if (!App.Engine.Unlocked) ShowLock(); return; }
@@ -467,62 +470,117 @@ public partial class MainWindow : Window
             HoursSummary.Text = "Not enough history yet - leave WAMI running for a day or two.";
             return;
         }
-        var worst = withData.OrderByDescending(h => (h.AvgLatencyMs ?? 0) + h.LossPercent * 20 + h.Drops * 50).First();
-        var best = withData.OrderBy(h => (h.AvgLatencyMs ?? 0) + h.LossPercent * 20 + h.Drops * 50).First();
+        double Score(HourRow h) => (h.AvgLatencyMs ?? 0) + h.LossPercent * 20 + h.Drops * 50;
+        var worst = withData.OrderByDescending(Score).First();
+        var best = withData.OrderBy(Score).First();
         HoursSummary.Text = $"Busiest / worst time: {worst.Hour:00}:00-{(worst.Hour + 1) % 24:00}:00.  " +
                             $"Best time: {best.Hour:00}:00-{(best.Hour + 1) % 24:00}:00 (good for big downloads).";
     }
 
-    private async System.Threading.Tasks.Task LoadDropsAsync()
+    private async Task LoadDropsAsync()
     {
         var r = await App.Engine.SendAsync(Cmd.Drops, "days", "30");
         if (!r.Ok) { if (!App.Engine.Unlocked) ShowLock(); return; }
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        DropsList.ItemsSource = (r.As<List<DropRow>>() ?? new()).Select(d => new
+        DropsList.ItemsSource = (r.As<List<DropRow>>() ?? new()).Select(d => new DropVm
         {
             Started = Format.Local(d.StartUtc),
-            Lasted = d.EndUtc is long end ? Format.Duration(TimeSpan.FromSeconds(end - d.StartUtc)) : "still down (" + Format.Duration(TimeSpan.FromSeconds(now - d.StartUtc)) + ")",
+            Lasted = d.EndUtc is long end
+                ? Format.Duration(TimeSpan.FromSeconds(end - d.StartUtc))
+                : "still down (" + Format.Duration(TimeSpan.FromSeconds(now - d.StartUtc)) + ")",
             Where = Format.Where(d.Kind),
         }).ToList();
     }
 
-    private async System.Threading.Tasks.Task LoadSettingsAsync()
+    // ================= allowed apps & settings =================
+
+    private async Task LoadSettingsAsync()
     {
         SettingsMsg.Text = "";
         var r = await App.Engine.SendAsync(Cmd.GetSettings);
         if (!r.Ok) { if (!App.Engine.Unlocked) ShowLock(); return; }
+        _settings = r.As<WamiSettings>()!;
+        ShowSettings();
+    }
+
+    private void ShowSettings()
+    {
+        if (_settings == null) return;
+        StreamAllowList.ItemsSource = _settings.StreamAllow.Select(e => new EntryVm(e)).ToList();
+        CallAllowList.ItemsSource = _settings.CallAllow.Select(e => new EntryVm(e)).ToList();
+        WuCapBox.Text = _settings.WindowsUpdateCapKBps.ToString();
+        ProbeBox.Text = _settings.ProbeIntervalSeconds.ToString();
+        KeepDaysBox.Text = _settings.KeepDays.ToString();
+    }
+
+    private async void AddApps_Click(object sender, RoutedEventArgs e)
+    {
+        var stream = (string)((Button)sender).Tag == "stream";
+        var picker = new AppPicker(stream ? "Add apps & games to Stream mode" : "Add apps to Call mode",
+            _lastLive?.BlockedNow ?? new List<string>())
+        { Owner = this };
+        if (picker.ShowDialog() == true) await AddEntriesAsync(stream, picker.Picked);
+    }
+
+    private async void RemoveStream_Click(object sender, RoutedEventArgs e) => await RemoveEntryAsync(true, ((Button)sender).Tag as string);
+    private async void RemoveCall_Click(object sender, RoutedEventArgs e) => await RemoveEntryAsync(false, ((Button)sender).Tag as string);
+
+    /// <summary>Adds allow-list entries and saves right away (the engine unblocks them immediately).</summary>
+    private async Task AddEntriesAsync(bool stream, IEnumerable<string> entries)
+    {
+        var r = await App.Engine.SendAsync(Cmd.GetSettings);
+        if (!r.Ok) { ShowListsMsg(r.Error, ok: false); return; }
         var s = r.As<WamiSettings>()!;
-        StreamAllowBox.Text = string.Join(Environment.NewLine, s.StreamAllow);
-        CallAllowBox.Text = string.Join(Environment.NewLine, s.CallAllow);
-        WuCapBox.Text = s.WindowsUpdateCapKBps.ToString();
-        ProbeBox.Text = s.ProbeIntervalSeconds.ToString();
-        KeepDaysBox.Text = s.KeepDays.ToString();
+        var list = stream ? s.StreamAllow : s.CallAllow;
+        var added = new List<string>();
+        foreach (var entry in entries)
+        {
+            if (!list.Contains(entry, StringComparer.OrdinalIgnoreCase)) { list.Add(entry); added.Add(entry); }
+        }
+        if (added.Count == 0) { ShowListsMsg("Already allowed.", ok: true); return; }
+        await SaveAsync(s, $"Allowed in {(stream ? "Stream" : "Call")} mode: {string.Join(", ", added.Select(AllowRules.Title))}");
+    }
+
+    private async Task RemoveEntryAsync(bool stream, string? entry)
+    {
+        if (entry == null || _settings == null) return;
+        var list = stream ? _settings.StreamAllow : _settings.CallAllow;
+        list.RemoveAll(x => string.Equals(x, entry, StringComparison.OrdinalIgnoreCase));
+        await SaveAsync(_settings, $"Removed {AllowRules.Title(entry)}.");
+    }
+
+    private async Task SaveAsync(WamiSettings s, string okMessage)
+    {
+        var r = await App.Engine.SendAsync(Cmd.SaveSettings, "settings", JsonSerializer.Serialize(s, Pipe.Json));
+        if (!r.Ok) { ShowListsMsg(r.Error, ok: false); return; }
+        _settings = r.As<WamiSettings>() ?? s;
+        ShowSettings();
+        ShowListsMsg(okMessage, ok: true);
+    }
+
+    private void ShowListsMsg(string? text, bool ok)
+    {
+        ListsMsg.SetResourceReference(TextBlock.ForegroundProperty, ok ? "Good" : "Bad");
+        ListsMsg.Text = text ?? "";
     }
 
     private async void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
-        static List<string> Lines(string t) =>
-            t.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-
+        if (_settings == null) return;
         if (!int.TryParse(WuCapBox.Text, out var cap) || cap < 0 ||
             !int.TryParse(ProbeBox.Text, out var probe) || probe < 2 ||
             !int.TryParse(KeepDaysBox.Text, out var keep) || keep < 7)
         {
-            SettingsMsg.Foreground = (Brush)FindResource("Bad");
+            SettingsMsg.SetResourceReference(TextBlock.ForegroundProperty, "Bad");
             SettingsMsg.Text = "Numbers only: cap ≥ 0, check ≥ 2 s, history ≥ 7 days.";
             return;
         }
 
-        var s = new WamiSettings
-        {
-            StreamAllow = Lines(StreamAllowBox.Text),
-            CallAllow = Lines(CallAllowBox.Text),
-            WindowsUpdateCapKBps = cap,
-            ProbeIntervalSeconds = probe,
-            KeepDays = keep,
-        };
-        var r = await App.Engine.SendAsync(Cmd.SaveSettings, "settings", JsonSerializer.Serialize(s, Pipe.Json));
-        SettingsMsg.Foreground = (Brush)FindResource(r.Ok ? "Good" : "Bad");
+        _settings.WindowsUpdateCapKBps = cap;
+        _settings.ProbeIntervalSeconds = probe;
+        _settings.KeepDays = keep;
+        var r = await App.Engine.SendAsync(Cmd.SaveSettings, "settings", JsonSerializer.Serialize(_settings, Pipe.Json));
+        SettingsMsg.SetResourceReference(TextBlock.ForegroundProperty, r.Ok ? "Good" : "Bad");
         SettingsMsg.Text = r.Ok ? "Saved." : r.Error;
     }
 
@@ -530,17 +588,19 @@ public partial class MainWindow : Window
     {
         if (NewPin1.Password != NewPin2.Password)
         {
-            PinMsg.Foreground = (Brush)FindResource("Bad");
+            PinMsg.SetResourceReference(TextBlock.ForegroundProperty, "Bad");
             PinMsg.Text = "The two PINs don't match.";
             return;
         }
         var r = await App.Engine.SendAsync(Cmd.ChangePin, "pin", NewPin1.Password);
         NewPin1.Clear(); NewPin2.Clear();
         if (r.Ok) App.Engine.Token = r.As<UnlockResult>()!.Token;
-        PinMsg.Foreground = (Brush)FindResource(r.Ok ? "Good" : "Bad");
+        PinMsg.SetResourceReference(TextBlock.ForegroundProperty, r.Ok ? "Good" : "Bad");
         PinMsg.Text = r.Ok ? "PIN changed. Other unlocked sessions were logged out." : r.Error;
     }
 }
+
+// ---------- small row models for the lists ----------
 
 public sealed class LiveRow
 {
@@ -553,6 +613,14 @@ public sealed class LiveRow
     public bool CanAct { get; set; }
 }
 
+public sealed class EntryVm
+{
+    public EntryVm(string entry) { Entry = entry; }
+    public string Entry { get; }
+    public string Title => AllowRules.Title(Entry);
+    public string Detail => AllowRules.Detail(Entry);
+}
+
 public sealed class UsageVm
 {
     public string App { get; set; } = "";
@@ -561,6 +629,23 @@ public sealed class UsageVm
     public string Total { get; set; } = "";
     public double Bar { get; set; }
     public string Percent { get; set; } = "";
+}
+
+public sealed class DayVm
+{
+    public string Day { get; set; } = "";
+    public string Down { get; set; } = "";
+    public string Up { get; set; } = "";
+    public string Total { get; set; } = "";
+    public string Drops { get; set; } = "";
+    public string Ping { get; set; } = "";
+}
+
+public sealed class DropVm
+{
+    public string Started { get; set; } = "";
+    public string Lasted { get; set; } = "";
+    public string Where { get; set; } = "";
 }
 
 public sealed class HourVm

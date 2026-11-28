@@ -10,11 +10,17 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Wami.App</RootNamespace>
     <AssemblyName>WAMI</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
+
+  <!-- Ask the .NET garbage collector to keep memory tight (trade a little CPU for less RAM). -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+    <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Wami.Shared\Wami.Shared.csproj" />

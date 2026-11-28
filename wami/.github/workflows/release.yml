@@ -1,0 +1,46 @@
+name: release
+
+# Push a tag like v0.2.0 -> builds WAMI-Setup-0.2.0.exe and attaches it to a GitHub Release.
+# You can also run it by hand from the Actions tab (the installer is then a downloadable artifact).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build installer (self-contained, works on any Windows 10/11 PC)
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0' }
+          ./installer/build-installer.ps1 -SelfContained -Version $v
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WAMI-Setup
+          path: dist/*.exe
+
+      - name: Attach to GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          generate_release_notes: true
