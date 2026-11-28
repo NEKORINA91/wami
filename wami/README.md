@@ -45,7 +45,7 @@ After that, every push builds automatically on GitHub (**Actions** tab), so you'
 
 ## Install on your PC
 
-1. Install the **.NET 8 SDK** (only needed to build): https://dotnet.microsoft.com/download/dotnet/8.0
+1. Install the **.NET 10 SDK** if you don't have it (Visual Studio 2026 already includes it): https://dotnet.microsoft.com/download/dotnet/10.0
 2. Open **PowerShell as administrator** inside the repo folder and run:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\pc\scripts\install.ps1

@@ -7,8 +7,8 @@
   Run from the repo folder in an *administrator* PowerShell:
       powershell -ExecutionPolicy Bypass -File .\pc\scripts\install.ps1
 
-  Needs the .NET 8 SDK only to BUILD (https://dotnet.microsoft.com/download/dotnet/8.0).
-  The installed WAMI is self-contained: nothing else to install for it to run.
+  Needs the .NET 10 SDK only to BUILD (https://dotnet.microsoft.com/download/dotnet/10.0).
+  Uses the .NET 10 already on your PC (no ~100 MB runtime download).
   Running it again = update to your latest code.
 #>
 param(
@@ -30,11 +30,11 @@ Get-Process -Name WAMI -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # 2. Build
 Write-Host "Building the engine..."
-dotnet publish "$pc\src\Wami.Engine\Wami.Engine.csproj" -c Release -r win-x64 --self-contained true -o "$InstallDir\Engine" --nologo
+dotnet publish "$pc\src\Wami.Engine\Wami.Engine.csproj" -c Release -r win-x64 --self-contained false -o "$InstallDir\Engine" --nologo
 if ($LASTEXITCODE -ne 0) { throw "Engine build failed." }
 
 Write-Host "Building the app..."
-dotnet publish "$pc\src\Wami.App\Wami.App.csproj" -c Release -r win-x64 --self-contained true -o "$InstallDir\App" --nologo
+dotnet publish "$pc\src\Wami.App\Wami.App.csproj" -c Release -r win-x64 --self-contained false -o "$InstallDir\App" --nologo
 if ($LASTEXITCODE -ne 0) { throw "App build failed." }
 
 # 3. Engine service (runs as SYSTEM, starts with Windows, restarts itself if it crashes)

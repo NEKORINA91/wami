@@ -62,4 +62,4 @@ Only traffic where one side is a public IP address. Laptop ↔ phone, LAN, loopb
 - Reset only with `WamiEngine.exe --reset-pin`, which needs administrator rights.
 
 ## Tech
-C# / .NET 8, Microsoft.Diagnostics.Tracing.TraceEvent (ETW), Microsoft.Data.Sqlite, WPF + WinForms NotifyIcon. No other dependencies.
+C# / .NET 10, Microsoft.Diagnostics.Tracing.TraceEvent (ETW), Microsoft.Data.Sqlite, WPF + WinForms NotifyIcon. No other dependencies.
