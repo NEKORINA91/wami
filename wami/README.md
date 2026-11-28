@@ -54,6 +54,14 @@ After that, every push builds automatically on GitHub (**Actions** tab), so you'
 
 Run the same command again any time to update to your latest code.
 
+### 🛑 Emergency stop
+If anything acts weird (an app can't connect, the internet seems blocked), use any of these:
+- the **WAMI Emergency Stop** shortcut on your desktop
+- **tray icon → Emergency stop**
+- double-click **`pc\scripts\PANIC.cmd`** in the repo (works even if WAMI was never installed properly)
+
+Click **Yes** when Windows asks for admin. It closes WAMI, **stops and disables the engine** (so it stays off after restarts), **removes every block**, and removes the Windows Update caps. It doesn't need your PIN or the engine, so it works even if WAMI is broken. Your history is kept. Run `install.ps1` again to turn WAMI back on.
+
 **Uninstall:** `.\pc\scripts\uninstall.ps1` (add `-KeepHistory` to keep your data).
 **Forgot your PIN:** `.\pc\scripts\reset-pin.ps1` (run it as administrator).
 

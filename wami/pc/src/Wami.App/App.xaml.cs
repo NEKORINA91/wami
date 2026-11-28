@@ -41,6 +41,7 @@ public partial class App : Application
         menu.Items.Add("Call mode", null, (_, _) => SetMode(Mode.Call));
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add("Lock", null, (_, _) => LockNow());
+        menu.Items.Add("Emergency stop (turn WAMI fully off)", null, (_, _) => EmergencyStop());
         menu.Items.Add("Exit (the engine keeps watching)", null, (_, _) => ExitApp());
 
         _tray = new WinForms.NotifyIcon
@@ -89,6 +90,33 @@ public partial class App : Application
         if (Engine.Unlocked) await Engine.SendAsync(Cmd.Lock);
         Engine.Token = null;
         _window?.ShowLock();
+    }
+
+    /// <summary>
+    /// Runs panic.ps1 as admin. It doesn't need the engine or the PIN on purpose:
+    /// it must work even if WAMI itself is broken.
+    /// </summary>
+    private void EmergencyStop()
+    {
+        var script = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "panic.ps1"));
+        if (!System.IO.File.Exists(script))
+        {
+            MessageBox.Show("panic.ps1 not found next to WAMI.\nRun pc\\scripts\\PANIC.cmd from the repo instead.", "WAMI");
+            return;
+        }
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
+                $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\"")
+            {
+                UseShellExecute = true,
+                Verb = "runas", // Windows asks "allow admin?" - click Yes
+            });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // You clicked "No" on the admin prompt - nothing happens.
+        }
     }
 
     private void ExitApp()

@@ -46,6 +46,7 @@ if (-not $svc) {
         -StartupType Automatic | Out-Null
 }
 sc.exe failure WAMI reset= 86400 actions= restart/5000/restart/5000/restart/30000 | Out-Null
+Set-Service -Name WAMI -StartupType Automatic   # in case the emergency stop disabled it
 Start-Service -Name WAMI
 Write-Host "Service running." -ForegroundColor Green
 
@@ -57,6 +58,16 @@ $lnk = $shell.CreateShortcut("$env:ProgramData\Microsoft\Windows\Start Menu\Prog
 $lnk.TargetPath = $app
 $lnk.Description = "WAMI - Who Ate My Internet"
 $lnk.Save()
+
+# 5. Emergency stop: copy of panic.ps1 next to the app + a desktop shortcut
+Copy-Item "$PSScriptRoot\panic.ps1" "$InstallDir\panic.ps1" -Force
+$desktop = [Environment]::GetFolderPath('Desktop')
+$panic = $shell.CreateShortcut("$desktop\WAMI Emergency Stop.lnk")
+$panic.TargetPath = "powershell.exe"
+$panic.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$InstallDir\panic.ps1`""
+$panic.IconLocation = "shell32.dll,131"
+$panic.Description = "Turn WAMI fully off and unblock everything"
+$panic.Save()
 
 Write-Host "`nDone! Opening WAMI - set your owner PIN on first launch." -ForegroundColor Green
 Write-Host "Tip: in Windows Settings > Network > Wi-Fi > (your hotspot) turn ON 'Metered connection'."

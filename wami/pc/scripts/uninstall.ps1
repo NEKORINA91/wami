@@ -24,6 +24,7 @@ Get-NetFirewallRule -Group 'WAMI' -ErrorAction SilentlyContinue | Remove-NetFire
 
 Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'WAMI' -ErrorAction SilentlyContinue
 Remove-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\WAMI.lnk" -ErrorAction SilentlyContinue
+Remove-Item "$([Environment]::GetFolderPath('Desktop'))\WAMI Emergency Stop.lnk" -ErrorAction SilentlyContinue
 Remove-Item $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
 
 if (-not $KeepHistory) {
