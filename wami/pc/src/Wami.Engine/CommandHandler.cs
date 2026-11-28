@@ -1,0 +1,118 @@
+using System.Text.Json;
+using Wami.Shared;
+
+namespace Wami.Engine;
+
+/// <summary>Answers requests from the dashboard. Everything except hello/setPin/unlock needs the owner token.</summary>
+public sealed class CommandHandler
+{
+    private readonly OwnerAuth _auth;
+    private readonly Store _store;
+    private readonly EngineState _state;
+    private readonly ModeController _modes;
+
+    public CommandHandler(OwnerAuth auth, Store store, EngineState state, ModeController modes)
+    {
+        _auth = auth; _store = store; _state = state; _modes = modes;
+    }
+
+    public Response Handle(Request r)
+    {
+        switch (r.Cmd)
+        {
+            case Cmd.Hello:
+                return Response.Success(new HelloInfo
+                {
+                    Version = typeof(CommandHandler).Assembly.GetName().Version?.ToString(3) ?? "0",
+                    HasPin = _auth.HasPin,
+                });
+
+            case Cmd.SetPin:
+                return _auth.SetFirstPin(r.Arg("pin")) is { } e1 ? Response.Fail(e1) : Unlock(r.Arg("pin"));
+
+            case Cmd.Unlock:
+                return Unlock(r.Arg("pin"));
+        }
+
+        if (!_auth.Check(r.Token)) return Response.Fail("locked");
+
+        switch (r.Cmd)
+        {
+            case Cmd.Lock:
+                _auth.Lock(r.Token);
+                return Response.Success();
+
+            case Cmd.ChangePin:
+                if (_auth.ChangePin(r.Arg("pin")) is { } e2) return Response.Fail(e2);
+                return Unlock(r.Arg("pin"));
+
+            case Cmd.Live:
+                return Response.Success(_state.Live);
+
+            case Cmd.Usage:
+                if (!long.TryParse(r.Arg("from"), out var from) || !long.TryParse(r.Arg("to"), out var to))
+                    return Response.Fail("from/to required");
+                return Response.Success(_store.Usage(from, to));
+
+            case Cmd.Daily:
+                return Response.Success(_store.Daily(Days(r, 14)));
+
+            case Cmd.Hourly:
+                return Response.Success(_store.Hourly(Days(r, 7)));
+
+            case Cmd.Drops:
+                return Response.Success(_store.Drops(DateTimeOffset.UtcNow.AddDays(-Days(r, 7)).ToUnixTimeSeconds()));
+
+            case Cmd.GetSettings:
+                return Response.Success(_store.LoadSettings());
+
+            case Cmd.SaveSettings:
+            {
+                var json = r.Arg("settings");
+                if (json == null) return Response.Fail("settings required");
+                WamiSettings? s;
+                try { s = JsonSerializer.Deserialize<WamiSettings>(json, Pipe.Json); }
+                catch (JsonException) { return Response.Fail("bad settings"); }
+                if (s == null) return Response.Fail("bad settings");
+                _store.SaveSettings(s);
+                _modes.UpdateSettings(s);
+                return Response.Success(s);
+            }
+
+            case Cmd.SetMode:
+                if (!Enum.TryParse<Mode>(r.Arg("mode"), ignoreCase: true, out var mode))
+                    return Response.Fail("mode must be off, stream or call");
+                _modes.SetMode(mode);
+                return Response.Success();
+
+            case Cmd.Pause:
+            {
+                var path = r.Arg("path");
+                if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
+                    return Response.Fail("This app has no file path, so it can't be paused.");
+                return _modes.Pause(path, _state.PidsFor(path)) is { } e3 ? Response.Fail(e3) : Response.Success();
+            }
+
+            case Cmd.Unpause:
+            {
+                var path = r.Arg("path");
+                if (string.IsNullOrWhiteSpace(path)) return Response.Fail("path required");
+                _modes.Unpause(path);
+                return Response.Success();
+            }
+        }
+
+        return Response.Fail($"unknown command '{r.Cmd}'");
+    }
+
+    private Response Unlock(string? pin)
+    {
+        var (token, err) = _auth.Unlock(pin);
+        return token == null
+            ? Response.Fail(err ?? "Wrong PIN.")
+            : Response.Success(new UnlockResult { Token = token, ExpiresInMinutes = (int)OwnerAuth.SessionIdle.TotalMinutes });
+    }
+
+    private static int Days(Request r, int fallback) =>
+        int.TryParse(r.Arg("days"), out var d) ? Math.Clamp(d, 1, 365) : fallback;
+}

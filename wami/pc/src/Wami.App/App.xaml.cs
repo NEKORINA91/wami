@@ -1,0 +1,131 @@
+using System;
+using System.Drawing;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using Wami.Shared;
+using WinForms = System.Windows.Forms;
+
+namespace Wami.App;
+
+/// <summary>
+/// Lives in the system tray. The window only exists while it's open, so when you're
+/// streaming/gaming the app itself costs next to nothing; the engine service does the work.
+/// </summary>
+public partial class App : Application
+{
+    public static EngineClient Engine { get; } = new();
+    public static bool Exiting { get; private set; }
+
+    private Mutex? _single;
+    private WinForms.NotifyIcon? _tray;
+    private MainWindow? _window;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        _single = new Mutex(true, @"Local\WAMI-App", out var first);
+        if (!first)
+        {
+            MessageBox.Show("WAMI is already running - look for it in the system tray.", "WAMI");
+            Shutdown();
+            return;
+        }
+
+        base.OnStartup(e);
+
+        var menu = new WinForms.ContextMenuStrip();
+        menu.Items.Add("Open WAMI", null, (_, _) => ShowWindow());
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("Normal", null, (_, _) => SetMode(Mode.Off));
+        menu.Items.Add("Stream mode", null, (_, _) => SetMode(Mode.Stream));
+        menu.Items.Add("Call mode", null, (_, _) => SetMode(Mode.Call));
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("Lock", null, (_, _) => LockNow());
+        menu.Items.Add("Exit (the engine keeps watching)", null, (_, _) => ExitApp());
+
+        _tray = new WinForms.NotifyIcon
+        {
+            Icon = TrayIcon.Create(),
+            Text = "WAMI - Who Ate My Internet",
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+        _tray.DoubleClick += (_, _) => ShowWindow();
+
+        if (!e.Args.Contains("--tray")) ShowWindow();
+    }
+
+    public void ShowWindow()
+    {
+        _window ??= new MainWindow();
+        _window.Show();
+        if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
+        _window.Activate();
+    }
+
+    public void Notify(string title, string text) =>
+        _tray?.ShowBalloonTip(6000, title, text, WinForms.ToolTipIcon.Info);
+
+    private async void SetMode(Mode mode)
+    {
+        if (!Engine.Unlocked) { ShowWindow(); return; }
+        var r = await Engine.SendAsync(Cmd.SetMode, "mode", mode.ToString().ToLowerInvariant());
+        if (!r.Ok)
+        {
+            if (!Engine.Unlocked) ShowWindow();
+            else Notify("WAMI", r.Error ?? "Couldn't change mode.");
+            return;
+        }
+        Notify("WAMI", mode switch
+        {
+            Mode.Stream => "Stream mode on - only your allowed apps get the internet.",
+            Mode.Call => "Call mode on - only your call apps get the internet.",
+            _ => "Back to normal - everything unblocked.",
+        });
+    }
+
+    private async void LockNow()
+    {
+        if (Engine.Unlocked) await Engine.SendAsync(Cmd.Lock);
+        Engine.Token = null;
+        _window?.ShowLock();
+    }
+
+    private void ExitApp()
+    {
+        Exiting = true;
+        if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
+        _window?.Close();
+        Engine.Dispose();
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tray?.Dispose();
+        _single?.Dispose();
+        base.OnExit(e);
+    }
+}
+
+/// <summary>Draws the tray icon in code so there's no .ico file to keep around.</summary>
+internal static class TrayIcon
+{
+    public static Icon Create()
+    {
+        using var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.Clear(System.Drawing.Color.Transparent);
+            using var bg = new SolidBrush(System.Drawing.Color.FromArgb(139, 124, 255));
+            g.FillEllipse(bg, 1, 1, 30, 30);
+            using var font = new Font("Segoe UI", 15, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
+            using var fg = new SolidBrush(System.Drawing.Color.FromArgb(20, 20, 27));
+            var size = g.MeasureString("W", font);
+            g.DrawString("W", font, fg, (32 - size.Width) / 2, (32 - size.Height) / 2);
+        }
+        return Icon.FromHandle(bmp.GetHicon());
+    }
+}

@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Wami.Shared;
+
+namespace Wami.App;
+
+/// <summary>Talks to the WAMI engine service over the local named pipe.</summary>
+public sealed class EngineClient : IDisposable
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private NamedPipeClientStream? _pipe;
+    private StreamReader? _reader;
+    private StreamWriter? _writer;
+
+    /// <summary>Owner session token from Unlock. Null = locked.</summary>
+    public string? Token { get; set; }
+
+    public bool Unlocked => Token != null;
+
+    public async Task<Response> SendAsync(string cmd, Dictionary<string, string>? args = null)
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    await EnsureConnectedAsync().ConfigureAwait(false);
+                    var req = new Request { Cmd = cmd, Token = Token, Args = args };
+                    await _writer!.WriteLineAsync(JsonSerializer.Serialize(req, Pipe.Json)).ConfigureAwait(false);
+                    var line = await _reader!.ReadLineAsync().ConfigureAwait(false);
+                    if (line == null) throw new IOException("Engine closed the connection.");
+
+                    var resp = JsonSerializer.Deserialize<Response>(line, Pipe.Json) ?? Response.Fail("Bad reply from engine.");
+                    if (!resp.Ok && resp.Error == "locked") Token = null;
+                    return resp;
+                }
+                catch (Exception ex)
+                {
+                    Reset();
+                    if (attempt >= 1)
+                        return Response.Fail("Can't reach the WAMI engine - is the WAMI service running? (" + ex.Message + ")");
+                }
+            }
+        }
+        finally { _gate.Release(); }
+    }
+
+    public Task<Response> SendAsync(string cmd, string key, string value) =>
+        SendAsync(cmd, new Dictionary<string, string> { [key] = value });
+
+    private async Task EnsureConnectedAsync()
+    {
+        if (_pipe is { IsConnected: true }) return;
+        Reset();
+        _pipe = new NamedPipeClientStream(".", Pipe.Name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await _pipe.ConnectAsync(2000).ConfigureAwait(false);
+        _reader = new StreamReader(_pipe, new UTF8Encoding(false), false, 4096, leaveOpen: true);
+        _writer = new StreamWriter(_pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true };
+    }
+
+    private void Reset()
+    {
+        try { _reader?.Dispose(); } catch { }
+        try { _writer?.Dispose(); } catch { }
+        try { _pipe?.Dispose(); } catch { }
+        _reader = null; _writer = null; _pipe = null;
+    }
+
+    public void Dispose() => Reset();
+}

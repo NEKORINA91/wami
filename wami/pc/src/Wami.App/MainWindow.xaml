@@ -1,0 +1,302 @@
+<Window x:Class="Wami.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WAMI - Who Ate My Internet" Width="1000" Height="700" MinWidth="760" MinHeight="520"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13"
+        WindowStartupLocation="CenterScreen">
+    <Grid>
+
+        <!-- ============ LOCK SCREEN ============ -->
+        <Grid x:Name="LockPanel">
+            <Border Background="{StaticResource Panel}" CornerRadius="14" Padding="32" Width="380"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="WAMI" FontSize="34" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+                    <TextBlock Text="Who Ate My Internet" Style="{StaticResource MutedText}" Margin="0,0,0,22"/>
+                    <TextBlock x:Name="LockTitle" Text="Enter your owner PIN" Style="{StaticResource H2}"/>
+                    <TextBlock x:Name="LockHint" Style="{StaticResource MutedText}" Margin="0,0,0,10"
+                               Text="Only the owner can see the dashboard or change anything."/>
+                    <PasswordBox x:Name="PinBox" Margin="0,0,0,8" KeyDown="PinBox_KeyDown"/>
+                    <PasswordBox x:Name="PinConfirmBox" Margin="0,0,0,8" Visibility="Collapsed" KeyDown="PinBox_KeyDown"/>
+                    <TextBlock x:Name="PinConfirmLabel" Text="Type it again to confirm (above)" Style="{StaticResource MutedText}"
+                               Visibility="Collapsed" Margin="0,-4,0,8" FontSize="11"/>
+                    <Button x:Name="UnlockButton" Content="Unlock" Style="{StaticResource Primary}" Margin="0,4,0,0"
+                            HorizontalAlignment="Stretch" Click="UnlockButton_Click"/>
+                    <TextBlock x:Name="LockError" Foreground="{StaticResource Bad}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    <Button x:Name="RetryButton" Content="Try connecting again" Visibility="Collapsed" Margin="0,8,0,0"
+                            HorizontalAlignment="Left" Click="RetryButton_Click"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ============ DASHBOARD ============ -->
+        <Grid x:Name="DashPanel" Visibility="Collapsed" Margin="16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header: status, speeds, modes -->
+            <Border Grid.Row="0" Background="{StaticResource Panel}" CornerRadius="12" Padding="16,12" Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="WAMI" FontSize="20" FontWeight="Bold" Foreground="{StaticResource Accent}" Margin="0,0,12,0"/>
+                            <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="StatusText" Text="Checking..." VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <TextBlock x:Name="SubStatus" Style="{StaticResource MutedText}" FontSize="11" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,20,0">
+                        <TextBlock x:Name="DownText" Text="↓ -" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Down}" Margin="0,0,14,0"/>
+                        <TextBlock x:Name="UpText" Text="↑ -" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource Up}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="ModeOffButton" Content="Normal" Tag="off" Click="Mode_Click"/>
+                        <Button x:Name="ModeStreamButton" Content="Stream mode" Tag="stream" Click="Mode_Click"/>
+                        <Button x:Name="ModeCallButton" Content="Call mode" Tag="call" Click="Mode_Click"/>
+                        <Button Content="Lock" Click="Lock_Click" Margin="10,0,0,0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Navigation -->
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,10">
+                <Button x:Name="NavLive" Content="Live" Tag="Live" Click="Nav_Click"/>
+                <Button x:Name="NavUsage" Content="Who used it" Tag="Usage" Click="Nav_Click"/>
+                <Button x:Name="NavDays" Content="Day by day" Tag="Days" Click="Nav_Click"/>
+                <Button x:Name="NavHours" Content="Busy hours" Tag="Hours" Click="Nav_Click"/>
+                <Button x:Name="NavDrops" Content="Drops" Tag="Drops" Click="Nav_Click"/>
+                <Button x:Name="NavSettings" Content="Settings" Tag="Settings" Click="Nav_Click"/>
+            </StackPanel>
+
+            <!-- LIVE -->
+            <Grid x:Name="LiveView" Grid.Row="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="170"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0" Background="{StaticResource Panel}" CornerRadius="12" Padding="10">
+                    <Grid>
+                        <Canvas x:Name="GraphCanvas" ClipToBounds="True" SizeChanged="GraphCanvas_SizeChanged">
+                            <Polyline x:Name="DownLine" Stroke="{StaticResource Down}" StrokeThickness="2"/>
+                            <Polyline x:Name="UpLine" Stroke="{StaticResource Up}" StrokeThickness="1.5"/>
+                        </Canvas>
+                        <TextBlock x:Name="GraphMax" Style="{StaticResource MutedText}" FontSize="11" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                        <TextBlock Text="last 2 minutes" Style="{StaticResource MutedText}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="ModeNotice" Grid.Row="1" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Margin="2,8,0,4"/>
+                <ListView x:Name="LiveList" Grid.Row="2" Margin="0,4,0,0" ContextMenuOpening="LiveList_ContextMenuOpening">
+                    <ListView.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Always allow in Stream mode" Click="AllowStream_Click"/>
+                            <MenuItem Header="Always allow in Call mode" Click="AllowCall_Click"/>
+                            <MenuItem Header="Copy file path" Click="CopyPath_Click"/>
+                        </ContextMenu>
+                    </ListView.ContextMenu>
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="App (right-click for more)" Width="330" DisplayMemberBinding="{Binding App}"/>
+                            <GridViewColumn Header="Download" Width="120" DisplayMemberBinding="{Binding Down}"/>
+                            <GridViewColumn Header="Upload" Width="120" DisplayMemberBinding="{Binding Up}"/>
+                            <GridViewColumn Header="Status" Width="140" DisplayMemberBinding="{Binding Status}"/>
+                            <GridViewColumn Header="" Width="110">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding ActionText}" Tag="{Binding Path}" IsEnabled="{Binding CanAct}"
+                                                Style="{StaticResource Small}" Click="PauseToggle_Click"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+                <StackPanel Grid.Row="3" Margin="0,8,0,0">
+                    <TextBlock x:Name="PausedTitle" Text="Paused by you (until you unpause or restart the PC)" Style="{StaticResource MutedText}" Visibility="Collapsed"/>
+                    <ItemsControl x:Name="PausedList">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource PanelHi}" CornerRadius="8" Padding="8,4" Margin="0,4,6,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding App}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <Button Content="Unpause" Tag="{Binding Path}" Style="{StaticResource Small}" Click="Unpause_Click"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Grid>
+
+            <!-- WHO USED IT -->
+            <Grid x:Name="UsageView" Grid.Row="2" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button Content="Today" Tag="today" Click="Period_Click"/>
+                    <Button Content="Yesterday" Tag="yesterday" Click="Period_Click"/>
+                    <Button Content="Last 7 days" Tag="7" Click="Period_Click"/>
+                    <Button Content="Last 30 days" Tag="30" Click="Period_Click"/>
+                    <TextBlock x:Name="UsageTotal" VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold"/>
+                </StackPanel>
+                <ListView x:Name="UsageList" Grid.Row="1">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="App" Width="320" DisplayMemberBinding="{Binding App}"/>
+                            <GridViewColumn Header="Downloaded" Width="110" DisplayMemberBinding="{Binding Down}"/>
+                            <GridViewColumn Header="Uploaded" Width="110" DisplayMemberBinding="{Binding Up}"/>
+                            <GridViewColumn Header="Total" Width="110" DisplayMemberBinding="{Binding Total}"/>
+                            <GridViewColumn Header="Share" Width="200">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Rectangle Width="{Binding Bar}" Height="10" Fill="{StaticResource Accent}" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Percent}" Margin="6,0,0,0" Style="{StaticResource MutedText}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </Grid>
+
+            <!-- DAY BY DAY -->
+            <Grid x:Name="DaysView" Grid.Row="2" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,8"
+                           Text="Compare days: a day with lots of drops or a high average ping points at the network, not your apps."/>
+                <ListView x:Name="DaysList" Grid.Row="1">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="Day" Width="160" DisplayMemberBinding="{Binding Day}"/>
+                            <GridViewColumn Header="Downloaded" Width="120" DisplayMemberBinding="{Binding Down}"/>
+                            <GridViewColumn Header="Uploaded" Width="120" DisplayMemberBinding="{Binding Up}"/>
+                            <GridViewColumn Header="Total" Width="120" DisplayMemberBinding="{Binding Total}"/>
+                            <GridViewColumn Header="Drops" Width="80" DisplayMemberBinding="{Binding Drops}"/>
+                            <GridViewColumn Header="Avg ping" Width="100" DisplayMemberBinding="{Binding Ping}"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </Grid>
+
+            <!-- BUSY HOURS -->
+            <Grid x:Name="HoursView" Grid.Row="2" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <StackPanel Margin="0,0,0,8">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Last 7 days" Tag="7" Click="HoursRange_Click"/>
+                        <Button Content="Last 30 days" Tag="30" Click="HoursRange_Click"/>
+                    </StackPanel>
+                    <TextBlock x:Name="HoursSummary" Style="{StaticResource MutedText}" Margin="0,8,0,0"/>
+                </StackPanel>
+                <ListView x:Name="HoursList" Grid.Row="1">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="Hour" Width="110" DisplayMemberBinding="{Binding Hour}"/>
+                            <GridViewColumn Header="Avg ping (higher = busier)" Width="260">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Rectangle Width="{Binding Bar}" Height="10" Fill="{Binding BarColor}" RadiusX="3" RadiusY="3" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Ping}" Margin="6,0,0,0"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Header="Lost pings" Width="100" DisplayMemberBinding="{Binding Loss}"/>
+                            <GridViewColumn Header="Drops" Width="80" DisplayMemberBinding="{Binding Drops}"/>
+                            <GridViewColumn Header="Data used" Width="120" DisplayMemberBinding="{Binding Data}"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </Grid>
+
+            <!-- DROPS -->
+            <Grid x:Name="DropsView" Grid.Row="2" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,8"
+                           Text="Every time the internet really stopped working (last 30 days). 'Carrier / tower' = the phone was fine but couldn't reach the internet. 'Hotspot Wi-Fi link' = the laptop lost the phone itself."/>
+                <ListView x:Name="DropsList" Grid.Row="1">
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn Header="Started" Width="220" DisplayMemberBinding="{Binding Started}"/>
+                            <GridViewColumn Header="Lasted" Width="120" DisplayMemberBinding="{Binding Lasted}"/>
+                            <GridViewColumn Header="Where it broke" Width="220" DisplayMemberBinding="{Binding Where}"/>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </Grid>
+
+            <!-- SETTINGS -->
+            <ScrollViewer x:Name="SettingsView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel MaxWidth="720" HorizontalAlignment="Left">
+                    <TextBlock Text="Stream mode - allowed apps" Style="{StaticResource H2}"/>
+                    <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,6"
+                               Text="One per line. An exe name (obs64.exe) or a folder ending with \ (D:\Games\) to allow every game in it. Everything else that tries to use the internet gets blocked while the mode is on. Windows itself is never blocked, only Windows Update gets slowed."/>
+                    <TextBox x:Name="StreamAllowBox" AcceptsReturn="True" Height="110" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16"/>
+
+                    <TextBlock Text="Call mode - allowed apps" Style="{StaticResource H2}"/>
+                    <TextBox x:Name="CallAllowBox" AcceptsReturn="True" Height="110" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16"/>
+
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="260"/>
+                            <ColumnDefinition Width="100"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/>
+                            <RowDefinition/>
+                            <RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Windows Update cap during modes (KB/s)" VerticalAlignment="Center" Margin="0,4"/>
+                        <TextBox x:Name="WuCapBox" Grid.Column="1" Margin="0,4"/>
+                        <TextBlock Grid.Column="2" Text="0 = don't touch Windows Update" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <TextBlock Grid.Row="1" Text="Internet check every (seconds)" VerticalAlignment="Center" Margin="0,4"/>
+                        <TextBox x:Name="ProbeBox" Grid.Row="1" Grid.Column="1" Margin="0,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="5 s ≈ 2.5 MB of data per day" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <TextBlock Grid.Row="2" Text="Keep history for (days)" VerticalAlignment="Center" Margin="0,4"/>
+                        <TextBox x:Name="KeepDaysBox" Grid.Row="2" Grid.Column="1" Margin="0,4"/>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
+                        <Button Content="Save settings" Style="{StaticResource Primary}" Click="SaveSettings_Click"/>
+                        <TextBlock x:Name="SettingsMsg" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    </StackPanel>
+
+                    <TextBlock Text="Change owner PIN" Style="{StaticResource H2}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <PasswordBox x:Name="NewPin1" Width="160" Margin="0,0,8,0"/>
+                        <PasswordBox x:Name="NewPin2" Width="160" Margin="0,0,8,0"/>
+                        <Button Content="Change PIN" Click="ChangePin_Click"/>
+                    </StackPanel>
+                    <TextBlock x:Name="PinMsg" Margin="0,0,0,24"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

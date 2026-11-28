@@ -1,0 +1,33 @@
+#Requires -RunAsAdministrator
+<#
+  Removes WAMI completely.
+      powershell -ExecutionPolicy Bypass -File .\pc\scripts\uninstall.ps1
+  Add -KeepHistory to keep your data in C:\ProgramData\WAMI.
+#>
+param(
+    [string]$InstallDir = "$env:ProgramFiles\WAMI",
+    [switch]$KeepHistory
+)
+
+$ErrorActionPreference = 'Continue'
+
+Get-Process -Name WAMI -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# Stopping the service makes the engine remove its firewall rules and restore Windows Update limits.
+if (Get-Service -Name WAMI -ErrorAction SilentlyContinue) {
+    Stop-Service -Name WAMI -Force
+    sc.exe delete WAMI | Out-Null
+}
+
+# Belt and braces: remove any WAMI firewall rules left behind.
+Get-NetFirewallRule -Group 'WAMI' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'WAMI' -ErrorAction SilentlyContinue
+Remove-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\WAMI.lnk" -ErrorAction SilentlyContinue
+Remove-Item $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+
+if (-not $KeepHistory) {
+    Remove-Item "$env:ProgramData\WAMI" -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "WAMI removed." -ForegroundColor Green

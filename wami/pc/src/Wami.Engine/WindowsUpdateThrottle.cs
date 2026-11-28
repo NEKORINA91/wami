@@ -1,0 +1,91 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace Wami.Engine;
+
+/// <summary>
+/// "Windows stuff gets slower, not blocked." While Stream/Call mode is on, this caps
+/// Windows Update / Store downloads using Windows' own Delivery Optimization limits,
+/// and turns off peer-to-peer *uploading* of updates to other PCs. The old values are
+/// saved first and put back when the mode ends (or on the next engine start after a crash).
+/// </summary>
+public sealed class WindowsUpdateThrottle
+{
+    private const string KeyPath = @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization";
+    private const string BackupKey = "doBackup";
+    private static readonly string[] Values =
+    {
+        "DOMaxBackgroundDownloadBandwidth",  // KB/s
+        "DOMaxForegroundDownloadBandwidth",  // KB/s
+        "DODownloadMode",                    // 0 = HTTP only, no sharing with other PCs
+    };
+
+    private readonly Store _store;
+    private readonly ILogger _log;
+
+    public bool Active => _store.Get(BackupKey) != null;
+
+    public WindowsUpdateThrottle(Store store, ILogger log)
+    {
+        _store = store;
+        _log = log;
+    }
+
+    public void Apply(int capKBps)
+    {
+        if (capKBps <= 0 || Active) return;
+        try
+        {
+            using var key = Registry.LocalMachine.CreateSubKey(KeyPath, writable: true);
+            var backup = Values.ToDictionary(v => v, v => key.GetValue(v) is int i ? (int?)i : null);
+            _store.Set(BackupKey, JsonSerializer.Serialize(backup));
+
+            key.SetValue("DOMaxBackgroundDownloadBandwidth", capKBps, RegistryValueKind.DWord);
+            key.SetValue("DOMaxForegroundDownloadBandwidth", Math.Max(capKBps * 4, capKBps), RegistryValueKind.DWord);
+            key.SetValue("DODownloadMode", 0, RegistryValueKind.DWord);
+            RestartDeliveryOptimization();
+            _log.LogInformation("Windows Update capped at {Cap} KB/s", capKBps);
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "Could not cap Windows Update"); }
+    }
+
+    public void Restore()
+    {
+        var json = _store.Get(BackupKey);
+        if (json == null) return;
+        try
+        {
+            var backup = JsonSerializer.Deserialize<Dictionary<string, int?>>(json) ?? new();
+            using var key = Registry.LocalMachine.CreateSubKey(KeyPath, writable: true);
+            foreach (var v in Values)
+            {
+                if (backup.TryGetValue(v, out var old) && old is int i) key.SetValue(v, i, RegistryValueKind.DWord);
+                else key.DeleteValue(v, throwOnMissingValue: false);
+            }
+            RestartDeliveryOptimization();
+            _log.LogInformation("Windows Update limits restored");
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "Could not restore Windows Update limits"); }
+        finally { _store.Set(BackupKey, null); }
+    }
+
+    /// <summary>
+    /// Restarting the Delivery Optimization service makes it read the new limits now.
+    /// Side effect (a good one here): a big update download in progress pauses and
+    /// resumes later at the capped speed.
+    /// </summary>
+    private static void RestartDeliveryOptimization()
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("sc.exe", "stop DoSvc")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            });
+            p?.WaitForExit(5000);
+        }
+        catch { }
+    }
+}
