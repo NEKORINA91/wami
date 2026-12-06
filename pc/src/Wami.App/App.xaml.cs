@@ -152,7 +152,7 @@ public partial class App : Application
 
     /// <summary>
     /// The normal way to switch WAMI off: needs the PIN (an unlocked dashboard), lifts every block,
-    /// stops the engine until it's started again (next boot, or "Start WAMI" in the dashboard).
+    /// stops the engine until it's started again (opening WAMI starts it, or the next boot).
     /// </summary>
     public async void QuitCompletely()
     {
@@ -163,13 +163,13 @@ public partial class App : Application
             return;
         }
         var ok = MessageBox.Show(
-            "Quit WAMI completely?\n\nAll blocks are lifted and WAMI stops watching until you open it and press Start, or restart the PC.",
+            "Quit WAMI completely?\n\nAll blocks are lifted and WAMI stops watching. It starts again when you open WAMI and type your PIN, or when you restart the PC.",
             "WAMI", MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (ok != MessageBoxResult.OK) return;
 
         var r = await Engine.SendAsync(Cmd.Shutdown);
         if (!r.Ok) { MessageBox.Show(r.Error ?? "Couldn't quit.", "WAMI"); return; }
-        Notify("WAMI is off", "Everything is unblocked. Open WAMI to start it again.");
+        Notify("WAMI is off", "Everything is unblocked. Open WAMI and type your PIN to start it again.");
         await System.Threading.Tasks.Task.Delay(1500);
         ExitApp();
     }

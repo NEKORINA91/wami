@@ -4,7 +4,7 @@
 ; push a tag like v0.2.0 and the "release" workflow attaches WAMI-Setup-0.2.0.exe to a GitHub Release.
 
 #ifndef AppVersion
-  #define AppVersion "0.3.0"
+  #define AppVersion "0.3.1"
 #endif
 #ifndef SelfContained
   #define SelfContained "true"
@@ -67,6 +67,9 @@ Filename: "{sys}\sc.exe"; Parameters: "create WAMI binPath= ""{app}\Engine\WamiE
 Filename: "{sys}\sc.exe"; Parameters: "config WAMI binPath= ""{app}\Engine\WamiEngine.exe"" start= auto"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "description WAMI ""Shows which apps use the internet, logs drops, runs Stream/Call mode. Everything stays on this PC."""; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "failure WAMI reset= 86400 actions= restart/5000/restart/5000/restart/30000"; Flags: runhidden waituntilterminated
+; Let signed-in (interactive) users START the service - only start (RP), not stop or change - so opening
+; WAMI after "Quit" starts it without an admin prompt. Everything else is Windows' default service access.
+Filename: "{sys}\sc.exe"; Parameters: "sdset WAMI D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)"; Flags: runhidden waituntilterminated
 Filename: "{sys}\sc.exe"; Parameters: "start WAMI"; Flags: runhidden waituntilterminated
 Filename: "{app}\App\WAMI.exe"; Description: "Open WAMI now"; Flags: postinstall nowait skipifsilent runasoriginaluser
 

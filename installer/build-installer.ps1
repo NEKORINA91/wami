@@ -8,7 +8,7 @@
   .\installer\build-installer.ps1 -SelfContained     # bigger setup that works on any Windows 10/11 PC
 #>
 param(
-    [string]$Version = "0.3.0",
+    [string]$Version = "0.3.1",
     [switch]$SelfContained
 )
 

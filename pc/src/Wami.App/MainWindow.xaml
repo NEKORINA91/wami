@@ -534,7 +534,7 @@
                         <StackPanel>
                             <TextBlock Text="Switch WAMI off" Style="{StaticResource H2}"/>
                             <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,10"
-                                       Text="Quit lifts every block and stops WAMI until you open it and press Start (or restart the PC). The Emergency stop in the Start menu is only for when WAMI itself misbehaves."/>
+                                       Text="Quit lifts every block and stops WAMI. Opening WAMI and typing your PIN starts it again (so does restarting the PC). The Emergency stop in the Start menu is only for when WAMI itself misbehaves."/>
                             <Button Content="Quit WAMI completely" HorizontalAlignment="Left" Click="Quit_Click"/>
                         </StackPanel>
                     </Border>

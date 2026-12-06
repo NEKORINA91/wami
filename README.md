@@ -49,7 +49,7 @@ Click **Yes** when Windows asks for admin. It closes WAMI, stops and **disables*
 ## Using it
 
 - **Tray icon** (the **Wi** icon): right-click it to switch profiles, lock, **Quit WAMI completely**, emergency stop, or open the dashboard.
-- **Quit vs Emergency stop:** *Quit* (needs your PIN) is the normal off switch. It lifts every block, and WAMI stays off until you open it and press **Start WAMI**. *Emergency stop* is only for when WAMI itself misbehaves.
+- **Quit vs Emergency stop:** *Quit* (needs your PIN) is the normal off switch. It lifts every block and WAMI stops; just open WAMI and type your PIN to start it again. *Emergency stop* is only for when WAMI itself misbehaves.
 - **Night / day:** the sun/moon button switches between snowy night and sakura day. Until you pick one, it follows Windows.
 - **Profiles → pick a profile → + Add apps or games…**: pick from the list. Can't find a game? Start it first, and it appears under *Running*. You can also browse for an .exe or a folder.
 - **A game doesn't connect in Stream mode?** The Live tab shows **Blocked right now: game.exe [Allow]**. Click Allow and it works immediately.

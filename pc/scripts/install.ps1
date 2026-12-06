@@ -46,6 +46,8 @@ if (-not $svc) {
         -StartupType Automatic | Out-Null
 }
 sc.exe failure WAMI reset= 86400 actions= restart/5000/restart/5000/restart/30000 | Out-Null
+# Signed-in users may START (only start) WAMI, so opening WAMI after "Quit" needs no admin prompt.
+sc.exe sdset WAMI "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWRPLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)" | Out-Null
 Set-Service -Name WAMI -StartupType Automatic   # in case the emergency stop disabled it
 Start-Service -Name WAMI
 Write-Host "Service running." -ForegroundColor Green

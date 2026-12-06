@@ -94,7 +94,7 @@ public sealed class CommandHandler
             {
                 // Quit WAMI completely. The engine stops normally (exit code 0), so Windows does NOT
                 // restart it; stopping runs the usual cleanup (blocks lifted, Windows Update restored).
-                // It starts again at the next boot, or from the dashboard's "Start WAMI" button.
+                // It starts again when the dashboard is opened (it starts the service), or at the next boot.
                 _log.LogInformation("Quit requested by the owner");
                 _ = Task.Run(async () => { await Task.Delay(500); _lifetime.StopApplication(); });
                 return Response.Success();

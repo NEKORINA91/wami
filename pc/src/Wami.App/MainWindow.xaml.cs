@@ -77,19 +77,28 @@ public partial class MainWindow : Window
 
     private async Task CheckEngineAsync()
     {
-        LockError.Text = "";
+        SetLockMessage("", false);
         RetryButton.Visibility = Visibility.Collapsed;
         StartEngineButton.Visibility = Visibility.Collapsed;
+
         var r = await App.Engine.SendAsync(Cmd.Hello);
         if (!r.Ok)
         {
-            LockError.Text = "WAMI's engine isn't running. If you quit WAMI, press Start WAMI (Windows asks for admin).";
-            RetryButton.Visibility = Visibility.Visible;
-            StartEngineButton.Visibility = Visibility.Visible;
+            // Engine not running (e.g. after "Quit WAMI completely"): start it ourselves, no admin needed.
             UnlockButton.IsEnabled = false;
-            return;
+            SetLockMessage("Starting WAMI...", false);
+            var started = await Task.Run(() => EngineService.TryStart());
+            if (started is EngineService.Result.Running or EngineService.Result.Started)
+                r = await WaitForEngineAsync();
+
+            if (!r.Ok)
+            {
+                ShowEngineProblem(started);
+                return;
+            }
         }
 
+        SetLockMessage("", false);
         UnlockButton.IsEnabled = true;
         var hello = r.As<HelloInfo>()!;
         _creatingPin = !hello.HasPin;
@@ -104,15 +113,60 @@ public partial class MainWindow : Window
         else PinBox.Focus();
     }
 
+    /// <summary>Waits up to ~20 s for a freshly started engine to answer.</summary>
+    private static async Task<Response> WaitForEngineAsync()
+    {
+        Response r = Response.Fail("not started");
+        for (var i = 0; i < 40; i++)
+        {
+            await Task.Delay(500);
+            r = await App.Engine.SendAsync(Cmd.Hello);
+            if (r.Ok) break;
+        }
+        return r;
+    }
+
+    private void ShowEngineProblem(EngineService.Result result)
+    {
+        RetryButton.Visibility = Visibility.Visible;
+        switch (result)
+        {
+            case EngineService.Result.Disabled:
+                SetLockMessage("WAMI was switched off with Emergency stop. Turn it back on when you're ready (Windows asks for admin).", true);
+                StartEngineButton.Content = "Turn WAMI back on";
+                StartEngineButton.Visibility = Visibility.Visible;
+                break;
+            case EngineService.Result.NeedsAdmin:
+                SetLockMessage("WAMI needs your OK to start this once (Windows asks for admin). Reinstalling WAMI removes this step.", true);
+                StartEngineButton.Content = "Start WAMI";
+                StartEngineButton.Visibility = Visibility.Visible;
+                break;
+            case EngineService.Result.NotInstalled:
+                SetLockMessage("WAMI's engine isn't installed on this PC. Run the WAMI installer.", true);
+                break;
+            default:
+                SetLockMessage("WAMI's engine didn't start. Try again, or start it with admin.", true);
+                StartEngineButton.Content = "Start WAMI";
+                StartEngineButton.Visibility = Visibility.Visible;
+                break;
+        }
+    }
+
+    private void SetLockMessage(string text, bool problem)
+    {
+        LockError.SetResourceReference(TextBlock.ForegroundProperty, problem ? "Bad" : "Muted");
+        LockError.Text = text;
+    }
+
     private async void RetryButton_Click(object sender, RoutedEventArgs e) => await CheckEngineAsync();
 
     private async void StartEngine_Click(object sender, RoutedEventArgs e)
     {
         StartEngineButton.IsEnabled = false;
-        LockError.Text = "Starting WAMI...";
+        SetLockMessage("Starting WAMI...", false);
         var started = await Task.Run(() => App.StartEngine());
         StartEngineButton.IsEnabled = true;
-        if (!started) { LockError.Text = "Not started (the admin prompt was cancelled)."; return; }
+        if (!started) { SetLockMessage("Not started (the admin prompt was cancelled).", true); return; }
         await Task.Delay(1500);
         await CheckEngineAsync();
     }
@@ -124,11 +178,11 @@ public partial class MainWindow : Window
 
     private async void UnlockButton_Click(object sender, RoutedEventArgs e)
     {
-        LockError.Text = "";
+        SetLockMessage("", false);
         var pin = PinBox.Password;
         if (_creatingPin && pin != PinConfirmBox.Password)
         {
-            LockError.Text = "The two PINs don't match.";
+            SetLockMessage("The two PINs don't match.", true);
             return;
         }
 
@@ -138,7 +192,7 @@ public partial class MainWindow : Window
         PinBox.Clear();
         PinConfirmBox.Clear();
 
-        if (!r.Ok) { LockError.Text = r.Error; return; }
+        if (!r.Ok) { SetLockMessage(r.Error ?? "Wrong PIN.", true); return; }
         App.Engine.Token = r.As<UnlockResult>()!.Token;
         _creatingPin = false;
         ShowDash();
