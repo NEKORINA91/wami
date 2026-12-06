@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -18,8 +19,13 @@ public partial class App : Application
     public static EngineClient Engine { get; } = new();
     public static bool Exiting { get; private set; }
 
+    /// <summary>Last profiles / live state seen (kept by the dashboard, used by the tray menu).</summary>
+    public static List<Profile> KnownProfiles { get; set; } = new();
+    public static string? ActiveProfile { get; set; }
+
     private Mutex? _single;
     private WinForms.NotifyIcon? _tray;
+    private WinForms.ContextMenuStrip? _menu;
     private MainWindow? _window;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -35,22 +41,15 @@ public partial class App : Application
         base.OnStartup(e);
         Theme.Init();
 
-        var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add("Open WAMI", null, (_, _) => ShowWindow());
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("Normal", null, (_, _) => SetMode(Mode.Off));
-        menu.Items.Add("Stream mode", null, (_, _) => SetMode(Mode.Stream));
-        menu.Items.Add("Call mode", null, (_, _) => SetMode(Mode.Call));
-        menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("Lock dashboard", null, (_, _) => LockNow());
-        menu.Items.Add("Emergency stop (turn WAMI fully off)", null, (_, _) => EmergencyStop());
-        menu.Items.Add("Exit tray icon (the engine keeps watching)", null, (_, _) => ExitApp());
+        _menu = new WinForms.ContextMenuStrip();
+        _menu.Opening += (_, _) => BuildMenu();
+        BuildMenu();
 
         _tray = new WinForms.NotifyIcon
         {
-            Icon = TrayIcon.Create(),
+            Icon = LoadIcon(),
             Text = "WAMI - Who Ate My Internet",
-            ContextMenuStrip = menu,
+            ContextMenuStrip = _menu,
             Visible = true,
         };
         _tray.DoubleClick += (_, _) => ShowWindow();
@@ -59,11 +58,62 @@ public partial class App : Application
         else TrimMemory();
     }
 
+    private static Icon LoadIcon()
+    {
+        try
+        {
+            var res = GetResourceStream(new Uri("pack://application:,,,/WAMI;component/Assets/wami.ico"));
+            if (res != null) using (res.Stream) return new Icon(res.Stream, 32, 32);
+        }
+        catch { }
+        return SystemIcons.Application;
+    }
+
+    /// <summary>Rebuilt every time the menu opens, so it always lists your current profiles.</summary>
+    private void BuildMenu()
+    {
+        if (_menu == null) return;
+        _menu.Items.Clear();
+
+        var status = Engine.Unlocked
+            ? "WAMI · " + (KnownProfiles.FirstOrDefault(p => p.Id == ActiveProfile)?.Name is string n ? n + " on" : "Normal")
+            : "WAMI · locked";
+        _menu.Items.Add(new WinForms.ToolStripMenuItem(status) { Enabled = false });
+        _menu.Items.Add("Open WAMI", null, (_, _) => ShowWindow());
+        _menu.Items.Add(new WinForms.ToolStripSeparator());
+
+        if (Engine.Unlocked && KnownProfiles.Count > 0)
+        {
+            _menu.Items.Add(new WinForms.ToolStripMenuItem("Normal", null, (_, _) => SetProfile(null)) { Checked = ActiveProfile == null });
+            foreach (var p in KnownProfiles)
+            {
+                var id = p.Id;
+                _menu.Items.Add(new WinForms.ToolStripMenuItem(p.Name, null, (_, _) => SetProfile(id)) { Checked = ActiveProfile == id });
+            }
+        }
+        else
+        {
+            _menu.Items.Add("Profiles... (unlock to switch)", null, (_, _) => ShowWindow());
+        }
+
+        _menu.Items.Add(new WinForms.ToolStripSeparator());
+        _menu.Items.Add("Lock dashboard", null, (_, _) => LockNow());
+        _menu.Items.Add("Quit WAMI completely", null, (_, _) => QuitCompletely());
+        _menu.Items.Add(new WinForms.ToolStripSeparator());
+        _menu.Items.Add("Emergency stop (if something's broken)", null, (_, _) => EmergencyStop());
+        _menu.Items.Add("Hide tray icon (WAMI keeps watching)", null, (_, _) => ExitApp());
+    }
+
     public void ShowWindow()
     {
         if (_window == null)
         {
             _window = new MainWindow();
+            if (_window.Icon == null)
+            {
+                try { _window.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/WAMI;component/Assets/wami.ico")); }
+                catch { }
+            }
             _window.Closed += (_, _) =>
             {
                 _window = null;
@@ -78,22 +128,19 @@ public partial class App : Application
     public void Notify(string title, string text) =>
         _tray?.ShowBalloonTip(6000, title, text, WinForms.ToolTipIcon.Info);
 
-    private async void SetMode(Mode mode)
+    private async void SetProfile(string? id)
     {
         if (!Engine.Unlocked) { ShowWindow(); return; }
-        var r = await Engine.SendAsync(Cmd.SetMode, "mode", mode.ToString().ToLowerInvariant());
+        var r = await Engine.SendAsync(Cmd.SetMode, "profile", id ?? "off");
         if (!r.Ok)
         {
             if (!Engine.Unlocked) ShowWindow();
-            else Notify("WAMI", r.Error ?? "Couldn't change mode.");
+            else Notify("WAMI", r.Error ?? "Couldn't switch profile.");
             return;
         }
-        Notify("WAMI", mode switch
-        {
-            Mode.Stream => "Stream mode on - only your allowed apps get the internet.",
-            Mode.Call => "Call mode on - only your call apps get the internet.",
-            _ => "Back to normal - everything unblocked.",
-        });
+        ActiveProfile = id;
+        var name = KnownProfiles.FirstOrDefault(p => p.Id == id)?.Name;
+        Notify("WAMI", name == null ? "Back to normal - everything allowed." : $"{name} is on - only its apps get the internet.");
     }
 
     private async void LockNow()
@@ -101,6 +148,48 @@ public partial class App : Application
         if (Engine.Unlocked) await Engine.SendAsync(Cmd.Lock);
         Engine.Token = null;
         _window?.ShowLock();
+    }
+
+    /// <summary>
+    /// The normal way to switch WAMI off: needs the PIN (an unlocked dashboard), lifts every block,
+    /// stops the engine until it's started again (next boot, or "Start WAMI" in the dashboard).
+    /// </summary>
+    public async void QuitCompletely()
+    {
+        if (!Engine.Unlocked)
+        {
+            ShowWindow();
+            MessageBox.Show("Unlock WAMI with your PIN first, then choose Quit again.", "WAMI");
+            return;
+        }
+        var ok = MessageBox.Show(
+            "Quit WAMI completely?\n\nAll blocks are lifted and WAMI stops watching until you open it and press Start, or restart the PC.",
+            "WAMI", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+        if (ok != MessageBoxResult.OK) return;
+
+        var r = await Engine.SendAsync(Cmd.Shutdown);
+        if (!r.Ok) { MessageBox.Show(r.Error ?? "Couldn't quit.", "WAMI"); return; }
+        Notify("WAMI is off", "Everything is unblocked. Open WAMI to start it again.");
+        await System.Threading.Tasks.Task.Delay(1500);
+        ExitApp();
+    }
+
+    /// <summary>Starts the engine service again (Windows asks for admin). Also re-enables it after an Emergency stop.</summary>
+    public static bool StartEngine()
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
+                "/c sc.exe config WAMI start= auto >nul & sc.exe start WAMI >nul")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+            });
+            p?.WaitForExit(15000);
+            return true;
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; } // "No" on the admin prompt
     }
 
     /// <summary>
@@ -163,27 +252,5 @@ public partial class App : Application
             SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1));
         }
         catch { }
-    }
-}
-
-/// <summary>Draws the tray icon in code so there's no .ico file to keep around.</summary>
-internal static class TrayIcon
-{
-    public static Icon Create()
-    {
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            g.Clear(System.Drawing.Color.Transparent);
-            using var bg = new SolidBrush(System.Drawing.Color.FromArgb(0, 120, 212));
-            g.FillEllipse(bg, 1, 1, 30, 30);
-            using var font = new Font("Segoe UI", 15, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel);
-            using var fg = new SolidBrush(System.Drawing.Color.White);
-            var size = g.MeasureString("W", font);
-            g.DrawString("W", font, fg, (32 - size.Width) / 2, (32 - size.Height) / 2);
-        }
-        return Icon.FromHandle(bmp.GetHicon());
     }
 }

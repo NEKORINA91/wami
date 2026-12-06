@@ -3,9 +3,9 @@ using Wami.Shared;
 namespace Wami.Engine;
 
 /// <summary>
-/// Stream mode / Call mode / per-app Pause.
+/// Profiles (Stream, Call, Gaming, your own...) and per-app Pause.
 ///
-///  - Apps on the mode's allow list (OBS, Chrome, your games...) keep full speed.
+///  - Apps on the active profile's allow list (OBS, Chrome, your games...) keep full speed.
 ///  - Windows' own parts (anything in C:\Windows, Defender) are never blocked, because that
 ///    can break Wi-Fi, DNS or sign-in. Instead Windows Update gets capped (slower, not stopped).
 ///  - Any other app that uses the internet while the mode is on gets blocked until the mode
@@ -29,7 +29,8 @@ public sealed class ModeController
     private static readonly string OwnDir =
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..")).TrimEnd('\\') + "\\";
 
-    public Mode Mode { get; private set; } = Mode.Off;
+    /// <summary>The active profile, or null for Normal (nothing blocked by a profile).</summary>
+    public Profile? Active { get; private set; }
 
     public ModeController(Store store, ILogger<ModeController> log)
     {
@@ -53,7 +54,7 @@ public sealed class ModeController
             _wu.Restore();
             _modeBlocked.Clear();
             _paused.Clear();
-            Mode = Mode.Off;
+            Active = null;
         }
     }
 
@@ -62,6 +63,13 @@ public sealed class ModeController
         lock (_lock)
         {
             _settings = s;
+            // The active profile may have been edited (use the new copy) or deleted (go back to Normal).
+            if (Active != null)
+            {
+                var updated = s.Find(Active.Id);
+                if (updated == null) { SetProfileLocked(null); return; }
+                Active = updated;
+            }
             // Re-check apps already blocked: if you just added one to the allow list, free it.
             foreach (var path in _modeBlocked.ToList())
             {
@@ -74,22 +82,30 @@ public sealed class ModeController
         }
     }
 
-    public void SetMode(Mode mode)
+    /// <summary>Switch to a profile by id, or to Normal with null. Returns an error message or null.</summary>
+    public string? SetProfile(string? id)
     {
         lock (_lock)
         {
-            if (mode == Mode) return;
-
-            foreach (var path in _modeBlocked)
-                if (!_paused.Contains(path)) SafeUnblock(path);
-            _modeBlocked.Clear();
-
-            Mode = mode;
-            if (mode == Mode.Off) _wu.Restore();
-            else _wu.Apply(_settings.WindowsUpdateCapKBps);
-
-            _log.LogInformation("Mode: {Mode}", mode);
+            if (id != null && _settings.Find(id) == null) return "That profile doesn't exist any more.";
+            SetProfileLocked(id);
+            return null;
         }
+    }
+
+    private void SetProfileLocked(string? id)
+    {
+        if (id == Active?.Id) return;
+
+        foreach (var path in _modeBlocked)
+            if (!_paused.Contains(path)) SafeUnblock(path);
+        _modeBlocked.Clear();
+
+        Active = _settings.Find(id);
+        if (Active == null) _wu.Restore();
+        else _wu.Apply(_settings.WindowsUpdateCapKBps);
+
+        _log.LogInformation("Profile: {Profile}", Active?.Name ?? "Normal");
     }
 
     public string? Pause(string path, IReadOnlySet<int> pids)
@@ -136,12 +152,12 @@ public sealed class ModeController
                 if (app.Path == null || app.Down + app.Up == 0) continue;
 
                 var blocked = _modeBlocked.Contains(app.Path) || _paused.Contains(app.Path);
-                if (!blocked && Mode != Mode.Off && !IsAllowed(app.Path) && !IsProtected(app.Path))
+                if (!blocked && Active != null && !IsAllowed(app.Path) && !IsProtected(app.Path))
                 {
                     _modeBlocked.Add(app.Path);
                     SafeBlock(app.Path);
                     blocked = true;
-                    _log.LogInformation("{Mode} mode blocked {App}", Mode, app.Name);
+                    _log.LogInformation("{Profile} profile blocked {App}", Active.Name, app.Name);
                 }
 
                 // Still moving data after being blocked = an old connection; cut it (at most every 5 s).
@@ -160,7 +176,8 @@ public sealed class ModeController
 
     private bool IsAllowed(string path)
     {
-        var list = Mode == Mode.Call ? _settings.CallAllow : _settings.StreamAllow;
+        var list = Active?.Allow;
+        if (list == null) return true;
         var file = Path.GetFileName(path);
         foreach (var raw in list)
         {

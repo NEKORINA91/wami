@@ -19,6 +19,8 @@ telemetry. Nothing it records is ever sent anywhere. Uninstalling it deletes eve
 - Settings: your allowed-apps lists for Stream/Call mode and other options.
 - Owner PIN: stored only as a salted, one-way hash (PBKDF2-SHA256). The PIN itself is
   never stored and can't be read back.
+- Your night/day look choice, for your Windows account only
+  (registry: HKCU\Software\WAMI). Removed on uninstall.
 - A small log file (wami.log, max ~1 MB) with technical events such as "Stream mode
   blocked game.exe" or errors.
 

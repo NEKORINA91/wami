@@ -17,7 +17,12 @@
 - Lower RAM: smaller kernel buffers, dashboard freed when closed
 - Emergency stop, privacy policy, security policy
 
-## v0.3 — polish the PC side
+## v0.3 — new look + profiles ✅
+- Snowy night / sakura day themes, new layout, WAMI icon
+- Custom profiles (Stream, Call, Gaming built in + your own), switching spinner
+- About page, tray profiles, Quit completely + Start WAMI
+
+## v0.4 — security fixes (see audit) then polish
 - [ ] "Slower, not blocked" for normal apps (WinDivert packet shaping, per-app KB/s limits)
 - [ ] Per-app daily data limits ("Steam max 2 GB/day")
 - [ ] Plan tracker: enter 75 GB / 100 GB + renewal date, then see your daily burn rate and "you'll run out on the 22nd"

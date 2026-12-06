@@ -37,9 +37,10 @@ public static class Cmd
     public const string Drops = "drops";         // args: days -> List<DropRow>
     public const string GetSettings = "getSettings"; // -> WamiSettings
     public const string SaveSettings = "saveSettings"; // args: settings (json)
-    public const string SetMode = "setMode";     // args: mode (off|stream|call)
+    public const string SetMode = "setMode";     // args: profile (a profile id, or "off" for Normal)
     public const string Pause = "pause";         // args: path - block one app until unpaused or PC restart
     public const string Unpause = "unpause";     // args: path
+    public const string Shutdown = "shutdown";   // quit WAMI completely: lift all blocks, stop the engine until it's started again
 }
 
 public sealed class Request
@@ -68,8 +69,6 @@ public sealed class Response
 
     public T? As<T>() => Data is { } d ? d.Deserialize<T>(Pipe.Json) : default;
 }
-
-public enum Mode { Off, Stream, Call }
 
 public sealed class HelloInfo
 {
@@ -117,7 +116,9 @@ public sealed class LiveSnapshot
     public long UpBps { get; set; }
     public List<AppRate> Apps { get; set; } = new();
     public ProbeStatus Probe { get; set; } = new();
-    public Mode Mode { get; set; }
+    /// <summary>Id of the active profile, or null for Normal (nothing blocked).</summary>
+    public string? Profile { get; set; }
+    public string? ProfileName { get; set; }
     public List<string> BlockedNow { get; set; } = new();   // exe paths blocked by the current mode
     public List<string> Paused { get; set; } = new();       // exe paths you paused by hand
     public bool WindowsSlowed { get; set; }
@@ -158,23 +159,33 @@ public sealed class DropRow
     public LinkState Kind { get; set; }
 }
 
+/// <summary>
+/// A profile = a named list of apps that keep the internet while it's on. Everything else waits.
+/// Stream, Call and Gaming are built in (can be renamed and edited, not deleted); users add their own.
+/// An allow entry without a backslash matches the exe name ("obs64.exe"); one ending in a backslash
+/// matches everything inside that folder ("D:\Games\Genshin Impact\").
+/// </summary>
+public sealed class Profile
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool BuiltIn { get; set; }
+    public List<string> Allow { get; set; } = new();
+}
+
 public sealed class WamiSettings
 {
-    /// <summary>
-    /// Apps that keep full speed in Stream mode. An entry without a backslash matches the exe
-    /// name ("obs64.exe"); an entry with a backslash matches a folder ("D:\Games\").
-    /// </summary>
-    public List<string> StreamAllow { get; set; } = new()
-    {
-        "obs64.exe", "obs32.exe", "chrome.exe", "msedgewebview2.exe",
-    };
+    public const int MaxProfiles = 20;
+    public const int MaxNameLength = 32;
+    public const int MaxAllowEntries = 200;
 
-    public List<string> CallAllow { get; set; } = new()
-    {
-        "chrome.exe", "msedge.exe", "Teams.exe", "ms-teams.exe", "Zoom.exe", "Discord.exe", "WhatsApp.exe",
-    };
+    public List<Profile> Profiles { get; set; } = DefaultProfiles();
 
-    /// <summary>While a mode is on, cap Windows Update / Delivery Optimization (KB/s). 0 = don't touch.</summary>
+    /// <summary>Old (v0.1/v0.2) lists - only read once to move them into profiles.</summary>
+    public List<string>? StreamAllow { get; set; }
+    public List<string>? CallAllow { get; set; }
+
+    /// <summary>While a profile is on, cap Windows Update / Delivery Optimization (KB/s). 0 = don't touch.</summary>
     public int WindowsUpdateCapKBps { get; set; } = 64;
 
     /// <summary>Seconds between internet checks. Each check is one tiny ping (~150 bytes).</summary>
@@ -182,4 +193,56 @@ public sealed class WamiSettings
 
     /// <summary>How many days of history to keep.</summary>
     public int KeepDays { get; set; } = 180;
+
+    public static List<Profile> DefaultProfiles() => new()
+    {
+        new Profile { Id = "stream", Name = "Stream", BuiltIn = true,
+            Allow = new() { "obs64.exe", "obs32.exe", "chrome.exe", "msedgewebview2.exe" } },
+        new Profile { Id = "call", Name = "Call", BuiltIn = true,
+            Allow = new() { "chrome.exe", "msedge.exe", "Teams.exe", "ms-teams.exe", "Zoom.exe", "Discord.exe", "WhatsApp.exe" } },
+        new Profile { Id = "gaming", Name = "Gaming", BuiltIn = true,
+            Allow = new() { "steam.exe", "steamwebhelper.exe", "Discord.exe" } },
+    };
+
+    /// <summary>
+    /// Makes any settings safe to use: moves old lists into profiles, keeps the built-ins,
+    /// trims names, removes duplicates and enforces the limits.
+    /// </summary>
+    public WamiSettings Normalize()
+    {
+        var list = Profiles ?? new List<Profile>();
+
+        // Built-ins always exist (missing ones come back with their defaults).
+        foreach (var d in DefaultProfiles())
+            if (!list.Any(p => p.Id == d.Id)) list.Insert(Math.Min(list.Count, DefaultProfiles().FindIndex(x => x.Id == d.Id)), d);
+
+        // One-time migration from v0.2.
+        if (StreamAllow != null) list.First(p => p.Id == "stream").Allow = StreamAllow;
+        if (CallAllow != null) list.First(p => p.Id == "call").Allow = CallAllow;
+        StreamAllow = null;
+        CallAllow = null;
+
+        var seen = new HashSet<string>();
+        var clean = new List<Profile>();
+        foreach (var p in list)
+        {
+            if (p == null || string.IsNullOrWhiteSpace(p.Id) || p.Id.Length > 40 || !seen.Add(p.Id)) continue;
+            p.BuiltIn = DefaultProfiles().Any(d => d.Id == p.Id);
+            p.Name = (p.Name ?? "").Trim();
+            if (p.Name.Length == 0) p.Name = "My profile";
+            if (p.Name.Length > MaxNameLength) p.Name = p.Name[..MaxNameLength];
+            p.Allow = (p.Allow ?? new List<string>())
+                .Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxAllowEntries).ToList();
+            clean.Add(p);
+            if (clean.Count == MaxProfiles) break;
+        }
+        Profiles = clean;
+        WindowsUpdateCapKBps = Math.Max(0, WindowsUpdateCapKBps);
+        ProbeIntervalSeconds = Math.Clamp(ProbeIntervalSeconds, 2, 300);
+        KeepDays = Math.Clamp(KeepDays, 7, 3650);
+        return this;
+    }
+
+    public Profile? Find(string? id) => id == null ? null : Profiles.FirstOrDefault(p => p.Id == id);
 }

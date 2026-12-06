@@ -36,5 +36,8 @@ Remove-Item "$([Environment]::GetFolderPath('Desktop'))\WAMI Emergency Stop.lnk"
 Remove-Item "$env:PUBLIC\Desktop\WAMI Emergency Stop.lnk" -Force
 Remove-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\WAMI.lnk" -Force
 
+# Per-user theme choice (night/day)
+Remove-Item -Path 'HKCU:\Software\WAMI' -Recurse -Force
+
 # All WAMI data: history, settings, PIN hash, log
 Remove-Item "$env:ProgramData\WAMI" -Recurse -Force

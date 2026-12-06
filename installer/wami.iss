@@ -4,7 +4,7 @@
 ; push a tag like v0.2.0 and the "release" workflow attaches WAMI-Setup-0.2.0.exe to a GitHub Release.
 
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "0.3.0"
 #endif
 #ifndef SelfContained
   #define SelfContained "true"
@@ -35,6 +35,7 @@ InfoBeforeFile=..\PRIVACY.md
 UninstallDisplayName=WAMI - Who Ate My Internet
 UninstallDisplayIcon={app}\App\WAMI.exe
 SetupLogging=no
+SetupIconFile=..\pc\src\Wami.App\Assets\wami.ico
 
 [Tasks]
 Name: "autostart"; Description: "Show the WAMI tray icon when I sign in"

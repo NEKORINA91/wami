@@ -1,10 +1,10 @@
 # WAMI — Who Ate My Internet
 
-**WAMI** shows which app is using your internet, how fast, and when your connection really drops. It also gives you one-tap **Stream mode** and **Call mode**, which make everything else get out of the way.
+**WAMI** shows which app is using your internet, how fast, and when your connection really drops. It also gives you one-tap **profiles** (Stream, Call, Gaming, or your own), which make everything else get out of the way.
 
 It's built for a setup where a laptop runs on a phone hotspot with a capped mobile data plan. Every byte counts there, and "full bars" doesn't mean the internet works.
 
-> Status: **v0.2 — Windows app.** The Android phone agent and PC ↔ phone pairing come next (see [ROADMAP](docs/ROADMAP.md)).
+> Status: **v0.3 — Windows app** (new night/day look, custom profiles). The Android phone agent and PC ↔ phone pairing come next (see [ROADMAP](docs/ROADMAP.md)).
 
 ---
 
@@ -17,8 +17,7 @@ It's built for a setup where a laptop runs on a phone hotspot with a capped mobi
 | **Day by day** | Compare days: data used, number of drops, and average ping |
 | **Busy hours** | Ping, lost pings and drops for each hour of the day, so you can see when the tower is busy and the best time for big downloads |
 | **Drop detector** | Logs every time the internet *really* stops, how long it lasted, and **where it broke**: the tower/carrier side, or the Wi-Fi link to your hotspot |
-| **Stream mode** | Your allowed apps (OBS, browser, games) keep full speed. Windows Update gets slowed down. Any other app that tries to use the internet is blocked until the mode ends or you restart. |
-| **Call mode** | The same, but with your call apps allowed |
+| **Profiles** | Stream, Call and Gaming come ready-made, and you can make your own (e.g. "Office"). Switch one on: its apps keep full speed, Windows Update gets slowed down, and any other app that tries to use the internet is blocked until you switch back or restart. |
 | **App picker** | Pick apps and games from a list (Start menu, running apps, Steam, Epic) instead of typing exe names. For games, WAMI allows the whole game folder so the launcher *and* the game both work. |
 | **"Blocked right now"** | If something stops working in a mode, it shows up with an **Allow** button |
 | **Pause an app** | Block one app by hand until you unpause it or restart |
@@ -49,8 +48,10 @@ Click **Yes** when Windows asks for admin. It closes WAMI, stops and **disables*
 
 ## Using it
 
-- **Tray icon** (blue **W**): right-click it to switch Normal / Stream / Call mode, lock, emergency stop, or open the dashboard.
-- **Allowed apps & settings → + Add apps or games…**: pick from the list. Can't find a game? Start it first, and it appears under *Running*. You can also browse for an .exe or a folder.
+- **Tray icon** (the **Wi** icon): right-click it to switch profiles, lock, **Quit WAMI completely**, emergency stop, or open the dashboard.
+- **Quit vs Emergency stop:** *Quit* (needs your PIN) is the normal off switch. It lifts every block, and WAMI stays off until you open it and press **Start WAMI**. *Emergency stop* is only for when WAMI itself misbehaves.
+- **Night / day:** the sun/moon button switches between snowy night and sakura day. Until you pick one, it follows Windows.
+- **Profiles → pick a profile → + Add apps or games…**: pick from the list. Can't find a game? Start it first, and it appears under *Running*. You can also browse for an .exe or a folder.
 - **A game doesn't connect in Stream mode?** The Live tab shows **Blocked right now: game.exe [Allow]**. Click Allow and it works immediately.
 - **🔒 Lock** locks the dashboard. It needs your PIN to open again, like Win+L but just for WAMI. Modes keep running while it's locked.
 - **Busy hours** needs a day or two of history before it means anything.
@@ -73,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File .\pc\scripts\install.ps1
 ```
 Remove it with `pc\scripts\uninstall.ps1`. Forgot the PIN: `pc\scripts\reset-pin.ps1`.
 
-**Making a release (installer):** in GitHub Desktop open **History**, right-click the latest commit, choose **Create Tag…** and name it e.g. `v0.2.0`, then click **Push origin**. GitHub Actions builds `WAMI-Setup-0.2.0.exe` and attaches it to a new Release. To build the installer locally instead, install [Inno Setup 6](https://jrsoftware.org/isdl.php) and run `installer\build-installer.ps1`.
+**Making a release (installer):** in GitHub Desktop open **History**, right-click the latest commit, choose **Create Tag…** and name it e.g. `v0.2.0`, then click **Push origin**. GitHub Actions builds `WAMI-Setup-0.2.0.exe` and attaches it to a new Release. To build the installer locally instead, install [Inno Setup](https://jrsoftware.org/isdl.php) (6 or newer) and run `installer\build-installer.ps1`.
 
 ```
 pc/src/Wami.Shared   messages between app and engine

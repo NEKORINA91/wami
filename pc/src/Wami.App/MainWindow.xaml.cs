@@ -31,9 +31,13 @@ public partial class MainWindow : Window
     private int _lastDrops = -1;
     private LinkState _lastState = LinkState.Unknown;
     private DateTime _lastHistoryRefresh = DateTime.MinValue;
+    private DateTime _lastSlowRefresh = DateTime.MinValue;
     private HashSet<string> _paused = new(StringComparer.OrdinalIgnoreCase);
     private LiveSnapshot? _lastLive;
     private WamiSettings? _settings;
+    private string? _switching;          // profile id being switched to (spinner)
+    private string _profileButtonsKey = "";
+    private string? _selectedProfile;    // Profiles page selection
 
     public MainWindow()
     {
@@ -42,8 +46,31 @@ public partial class MainWindow : Window
         _timer.Tick += async (_, _) => await TickAsync();
         SourceInitialized += (_, _) => Theme.TitleBar(this);
         Loaded += async (_, _) => await CheckEngineAsync();
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) => { _timer.Stop(); Theme.Changed -= UpdateThemeIcon; };
+        Theme.Changed += UpdateThemeIcon;
         LiveList.ContextMenu.Closed += (_, _) => _menuOpen = false;
+        UpdateThemeIcon();
+        AboutVersion.Text = "Who Ate My Internet · version " +
+            (typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.3.0");
+    }
+
+    private void UpdateThemeIcon()
+    {
+        // Sun = "switch to day" (shown at night), moon = "switch to night" (shown by day).
+        ThemeButton.Content = Theme.IsDark ? "" : "";
+    }
+
+    private void Theme_Click(object sender, RoutedEventArgs e) => Theme.Toggle();
+
+    private static void OpenUrl(string url)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { }
+    }
+
+    private void OpenLink_Click(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).Tag is string url && url.StartsWith("https://", StringComparison.Ordinal)) OpenUrl(url);
     }
 
     // ================= lock screen =================
@@ -52,11 +79,13 @@ public partial class MainWindow : Window
     {
         LockError.Text = "";
         RetryButton.Visibility = Visibility.Collapsed;
+        StartEngineButton.Visibility = Visibility.Collapsed;
         var r = await App.Engine.SendAsync(Cmd.Hello);
         if (!r.Ok)
         {
-            LockError.Text = r.Error + "\n\nIs WAMI installed? Use the WAMI installer, or run pc\\scripts\\install.ps1 (see README).";
+            LockError.Text = "WAMI's engine isn't running. If you quit WAMI, press Start WAMI (Windows asks for admin).";
             RetryButton.Visibility = Visibility.Visible;
+            StartEngineButton.Visibility = Visibility.Visible;
             UnlockButton.IsEnabled = false;
             return;
         }
@@ -76,6 +105,17 @@ public partial class MainWindow : Window
     }
 
     private async void RetryButton_Click(object sender, RoutedEventArgs e) => await CheckEngineAsync();
+
+    private async void StartEngine_Click(object sender, RoutedEventArgs e)
+    {
+        StartEngineButton.IsEnabled = false;
+        LockError.Text = "Starting WAMI...";
+        var started = await Task.Run(() => App.StartEngine());
+        StartEngineButton.IsEnabled = true;
+        if (!started) { LockError.Text = "Not started (the admin prompt was cancelled)."; return; }
+        await Task.Delay(1500);
+        await CheckEngineAsync();
+    }
 
     private void PinBox_KeyDown(object sender, KeyEventArgs e)
     {
@@ -118,6 +158,7 @@ public partial class MainWindow : Window
         DashPanel.Visibility = Visibility.Visible;
         ShowView(_view);
         _timer.Start();
+        _ = LoadSettingsAsync();
         _ = TickAsync();
     }
 
@@ -126,6 +167,11 @@ public partial class MainWindow : Window
         await App.Engine.SendAsync(Cmd.Lock);
         App.Engine.Token = null;
         ShowLock();
+    }
+
+    private void Quit_Click(object sender, RoutedEventArgs e)
+    {
+        if (Application.Current is App app) app.QuitCompletely();
     }
 
     protected override void OnStateChanged(EventArgs e)
@@ -152,18 +198,29 @@ public partial class MainWindow : Window
             if (!r.Ok)
             {
                 if (!App.Engine.Unlocked) { ShowLock(); return; }
-                StatusText.Text = r.Error;
+                StatusText.Text = "Can't reach the engine";
+                SubStatus.Text = "";
                 StatusDot.SetResourceReference(Shape.FillProperty, "Bad");
                 return;
             }
 
             var live = r.As<LiveSnapshot>()!;
             _lastLive = live;
+            App.ActiveProfile = live.Profile;
             UpdateHeader(live);
             UpdateGraph(live);
+            UpdateProfileButtons();
             if (_view == "Live" && !_menuOpen) UpdateLiveLists(live);
 
-            if (_view != "Live" && _view != "Settings" && DateTime.UtcNow - _lastHistoryRefresh > TimeSpan.FromSeconds(30))
+            if (DateTime.UtcNow - _lastSlowRefresh > TimeSpan.FromSeconds(30))
+            {
+                _lastSlowRefresh = DateTime.UtcNow;
+                await RefreshTodayAsync();
+                if (_view != "Profiles") await LoadSettingsAsync(); // keeps profile names fresh for buttons + tray
+            }
+
+            if ((_view == "History" || _view == "Hours" || _view == "Drops")
+                && DateTime.UtcNow - _lastHistoryRefresh > TimeSpan.FromSeconds(30))
                 await RefreshViewAsync();
         }
         finally { _busy = false; }
@@ -179,24 +236,22 @@ public partial class MainWindow : Window
             _ => "Bad",
         });
 
-        var sub = $"Drops today: {live.Probe.DropsToday}";
-        if (live.Probe.HotspotLatencyMs is int hs) sub += $"  ·  phone hotspot {hs} ms";
-        if (live.Probe.LastDropUtc is long ld) sub += $"  ·  last drop {Format.Local(ld)}";
-        if (!live.PerAppAvailable) sub += "  ·  per-app tracking OFF (the engine must run as the WAMI service)";
-        SubStatus.Text = sub;
+        var sub = new List<string>();
+        if (live.Probe.HotspotLatencyMs is int hs) sub.Add($"phone {hs} ms");
+        sub.Add($"{live.Probe.DropsToday} drops today");
+        if (!live.PerAppAvailable) sub.Add("per-app tracking OFF");
+        SubStatus.Text = "· " + string.Join(" · ", sub);
 
-        DownText.Text = "↓ " + Format.Speed(live.DownBps);
-        UpText.Text = "↑ " + Format.Speed(live.UpBps);
+        DownText.Text = Format.Speed(live.DownBps);
+        UpText.Text = Format.Speed(live.UpBps);
 
-        Highlight(ModeOffButton, live.Mode == Mode.Off);
-        Highlight(ModeStreamButton, live.Mode == Mode.Stream);
-        Highlight(ModeCallButton, live.Mode == Mode.Call);
-
-        ModeNotice.Text = live.Mode == Mode.Off
-            ? ""
-            : $"{(live.Mode == Mode.Stream ? "Stream" : "Call")} mode is on"
-              + (live.WindowsSlowed ? " · Windows Update slowed" : "")
-              + (live.BlockedNow.Count > 0 ? $" · blocked right now ({live.BlockedNow.Count}) - something not working? Click Allow:" : " · nothing blocked yet");
+        if (_switching == null)
+        {
+            ProfileStatus.SetResourceReference(TextBlock.ForegroundProperty, live.Profile == null ? "Muted" : "Good");
+            ProfileStatus.Text = live.Profile == null
+                ? "Normal - every app can use the internet."
+                : $"{live.ProfileName} is on" + (live.WindowsSlowed ? " · Windows Update slowed" : "");
+        }
 
         // Tray message when the connection breaks / comes back.
         if (Application.Current is App app)
@@ -210,10 +265,14 @@ public partial class MainWindow : Window
         _lastState = live.Probe.State;
     }
 
-    private static void Highlight(Button b, bool on)
+    private async Task RefreshTodayAsync()
     {
-        b.SetResourceReference(BackgroundProperty, on ? "Accent" : "PanelHi");
-        b.SetResourceReference(ForegroundProperty, on ? "AccentText" : "Text");
+        var r = await App.Engine.SendAsync(Cmd.Usage, new Dictionary<string, string>
+        {
+            ["from"] = new DateTimeOffset(DateTime.Today).ToUnixTimeSeconds().ToString(),
+            ["to"] = DateTimeOffset.Now.ToUnixTimeSeconds().ToString(),
+        });
+        if (r.Ok) TodayText.Text = Format.Bytes((r.As<List<UsageRow>>() ?? new()).Sum(x => x.Down + x.Up));
     }
 
     private void UpdateGraph(LiveSnapshot live)
@@ -260,8 +319,8 @@ public partial class MainWindow : Window
             Down = Format.Speed(a.DownBps),
             Up = Format.Speed(a.UpBps),
             Status = a.Path != null && _paused.Contains(a.Path) ? "Paused by you"
-                   : a.Path != null && blocked.Contains(a.Path) ? "Blocked by mode"
-                   : "",
+                   : a.Path != null && blocked.Contains(a.Path) ? "Blocked by profile"
+                   : live.Profile != null ? "Allowed" : "",
             ActionText = a.Path != null && _paused.Contains(a.Path) ? "Unpause" : "Pause",
             CanAct = a.Path != null,
         }).ToList();
@@ -274,6 +333,8 @@ public partial class MainWindow : Window
         }
         while (_liveRows.Count > rows.Count) _liveRows.RemoveAt(_liveRows.Count - 1);
 
+        BlockedStrip.Visibility = live.Profile != null && live.BlockedNow.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BlockedTitle.Text = "Blocked right now - something not working?";
         BlockedList.ItemsSource = live.BlockedNow
             .Select(p => new LiveRow { App = AppCatalog.FriendlyName(p), Path = p })
             .ToList();
@@ -282,15 +343,55 @@ public partial class MainWindow : Window
         PausedTitle.Visibility = live.Paused.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    // ================= actions =================
+    // ================= profile switching (with spinner) =================
 
-    private async void Mode_Click(object sender, RoutedEventArgs e)
+    private void UpdateProfileButtons()
     {
-        var mode = (string)((Button)sender).Tag;
-        var r = await App.Engine.SendAsync(Cmd.SetMode, "mode", mode);
-        if (!r.Ok) MessageBox.Show(this, r.Error, "WAMI");
-        await TickAsync();
+        var profiles = _settings?.Profiles ?? App.KnownProfiles;
+        var active = _lastLive?.Profile;
+        var items = new List<ProfileButtonVm> { new("off", "Normal", active == null && _switching == null, _switching == "off", _switching == null) };
+        items.AddRange(profiles.Select(p => new ProfileButtonVm(p.Id, p.Name, active == p.Id && _switching == null, _switching == p.Id, _switching == null)));
+
+        // Only rebuild when something changed, so hover states and the spinner don't restart every second.
+        var key = string.Join("|", items.Select(i => $"{i.Id}:{i.Name}:{i.IsActive}:{i.IsBusy}:{i.Enabled}"));
+        if (key == _profileButtonsKey) return;
+        _profileButtonsKey = key;
+        ProfileButtons.ItemsSource = items;
     }
+
+    private async void ProfileButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).Tag is not string id || _switching != null) return;
+        if ((id == "off" && _lastLive?.Profile == null) || id == _lastLive?.Profile) return;
+        await SwitchProfileAsync(id);
+    }
+
+    private async Task SwitchProfileAsync(string id)
+    {
+        var name = id == "off" ? "Normal" : (_settings?.Find(id)?.Name ?? "profile");
+        _switching = id;
+        ProfileStatus.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        ProfileStatus.Text = id == "off" ? "Going back to Normal... lifting blocks" : $"Turning on {name}... setting up blocks";
+        UpdateProfileButtons();
+
+        var r = await App.Engine.SendAsync(Cmd.SetMode, "profile", id);
+
+        _switching = null;
+        if (!r.Ok)
+        {
+            ProfileStatus.SetResourceReference(TextBlock.ForegroundProperty, "Bad");
+            ProfileStatus.Text = r.Error ?? "Couldn't switch.";
+        }
+        await TickAsync();
+        if (r.Ok)
+        {
+            ProfileStatus.SetResourceReference(TextBlock.ForegroundProperty, "Good");
+            ProfileStatus.Text = id == "off" ? "✓ Back to normal - everything allowed." : $"✓ {name} is on";
+        }
+        UpdateProfileButtons();
+    }
+
+    // ================= live actions =================
 
     private async void PauseToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -308,11 +409,11 @@ public partial class MainWindow : Window
         await TickAsync();
     }
 
-    /// <summary>"Allow" on an app the current mode blocked: adds it to that mode's list, which unblocks it now.</summary>
+    /// <summary>"Allow" on an app the active profile blocked: adds it to that profile, which unblocks it now.</summary>
     private async void AllowBlocked_Click(object sender, RoutedEventArgs e)
     {
-        if (((Button)sender).Tag is not string path || _lastLive == null || _lastLive.Mode == Mode.Off) return;
-        await AddEntriesAsync(_lastLive.Mode == Mode.Stream, new[] { AllowRules.EntryForExe(path) });
+        if (((Button)sender).Tag is not string path || _lastLive?.Profile is not string id) return;
+        await AddEntriesAsync(id, new[] { AllowRules.EntryForExe(path) });
         await TickAsync();
     }
 
@@ -320,18 +421,21 @@ public partial class MainWindow : Window
     {
         _menuTarget = LiveList.SelectedItem as LiveRow;
         if (_menuTarget?.Path == null) { e.Handled = true; return; }
+        AllowActiveMenu.IsEnabled = _lastLive?.Profile != null;
+        AllowActiveMenu.Header = _lastLive?.ProfileName is string n ? $"Allow in {n} (active)" : "Allow in the active profile";
         _menuOpen = true;
     }
 
-    private async void AllowStream_Click(object sender, RoutedEventArgs e) => await AllowMenuTargetAsync(stream: true);
-    private async void AllowCall_Click(object sender, RoutedEventArgs e) => await AllowMenuTargetAsync(stream: false);
+    private async void AllowActive_Click(object sender, RoutedEventArgs e) => await AllowMenuTargetAsync(_lastLive?.Profile);
+    private async void AllowStream_Click(object sender, RoutedEventArgs e) => await AllowMenuTargetAsync("stream");
+    private async void AllowCall_Click(object sender, RoutedEventArgs e) => await AllowMenuTargetAsync("call");
 
-    private async Task AllowMenuTargetAsync(bool stream)
+    private async Task AllowMenuTargetAsync(string? profileId)
     {
         var target = _menuTarget;
         _menuOpen = false;
-        if (target?.Path == null) return;
-        await AddEntriesAsync(stream, new[] { AllowRules.EntryForExe(target.Path) });
+        if (target?.Path == null || profileId == null) return;
+        await AddEntriesAsync(profileId, new[] { AllowRules.EntryForExe(target.Path) });
         await TickAsync();
     }
 
@@ -353,17 +457,20 @@ public partial class MainWindow : Window
     {
         _view = view;
         LiveView.Visibility = view == "Live" ? Visibility.Visible : Visibility.Collapsed;
-        UsageView.Visibility = view == "Usage" ? Visibility.Visible : Visibility.Collapsed;
-        DaysView.Visibility = view == "Days" ? Visibility.Visible : Visibility.Collapsed;
+        HistoryView.Visibility = view == "History" ? Visibility.Visible : Visibility.Collapsed;
         HoursView.Visibility = view == "Hours" ? Visibility.Visible : Visibility.Collapsed;
         DropsView.Visibility = view == "Drops" ? Visibility.Visible : Visibility.Collapsed;
+        ProfilesView.Visibility = view == "Profiles" ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = view == "Settings" ? Visibility.Visible : Visibility.Collapsed;
+        AboutView.Visibility = view == "About" ? Visibility.Visible : Visibility.Collapsed;
 
-        foreach (var b in new[] { NavLive, NavUsage, NavDays, NavHours, NavDrops, NavSettings })
+        foreach (var b in new[] { NavLive, NavHistory, NavHours, NavDrops, NavProfiles, NavSettings, NavAbout })
         {
             var on = (string)b.Tag == view;
-            b.SetResourceReference(BackgroundProperty, on ? "Selected" : "PanelHi");
-            b.SetResourceReference(BorderBrushProperty, on ? "Accent" : "Line");
+            if (on) b.SetResourceReference(BackgroundProperty, "PanelHi");
+            else b.Background = Brushes.Transparent;
+            b.SetResourceReference(ForegroundProperty, on ? "Text" : "Muted");
+            b.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
         }
     }
 
@@ -372,10 +479,10 @@ public partial class MainWindow : Window
         _lastHistoryRefresh = DateTime.UtcNow;
         switch (_view)
         {
-            case "Usage": await LoadUsageAsync(); break;
-            case "Days": await LoadDaysAsync(); break;
+            case "History": await LoadUsageAsync(); await LoadDaysAsync(); break;
             case "Hours": await LoadHoursAsync(); break;
             case "Drops": await LoadDropsAsync(); break;
+            case "Profiles": await LoadSettingsAsync(); break;
             case "Settings": await LoadSettingsAsync(); break;
         }
     }
@@ -492,76 +599,178 @@ public partial class MainWindow : Window
         }).ToList();
     }
 
-    // ================= allowed apps & settings =================
+    // ================= settings + profiles =================
 
     private async Task LoadSettingsAsync()
     {
-        SettingsMsg.Text = "";
         var r = await App.Engine.SendAsync(Cmd.GetSettings);
         if (!r.Ok) { if (!App.Engine.Unlocked) ShowLock(); return; }
-        _settings = r.As<WamiSettings>()!;
-        ShowSettings();
+        ApplySettings(r.As<WamiSettings>()!);
     }
 
-    private void ShowSettings()
+    private void ApplySettings(WamiSettings s)
+    {
+        _settings = s;
+        App.KnownProfiles = s.Profiles;
+        WuCapBox.Text = s.WindowsUpdateCapKBps.ToString();
+        ProbeBox.Text = s.ProbeIntervalSeconds.ToString();
+        KeepDaysBox.Text = s.KeepDays.ToString();
+        UpdateProfileButtons();
+        ShowProfilesPage();
+    }
+
+    private void ShowProfilesPage()
     {
         if (_settings == null) return;
-        StreamAllowList.ItemsSource = _settings.StreamAllow.Select(e => new EntryVm(e)).ToList();
-        CallAllowList.ItemsSource = _settings.CallAllow.Select(e => new EntryVm(e)).ToList();
-        WuCapBox.Text = _settings.WindowsUpdateCapKBps.ToString();
-        ProbeBox.Text = _settings.ProbeIntervalSeconds.ToString();
-        KeepDaysBox.Text = _settings.KeepDays.ToString();
+        if (_selectedProfile == null || _settings.Find(_selectedProfile) == null)
+            _selectedProfile = _settings.Profiles.FirstOrDefault()?.Id;
+
+        ProfileCards.ItemsSource = _settings.Profiles.Select(p => new ProfileCardVm
+        {
+            Id = p.Id,
+            Name = p.Name + (p.Id == _lastLive?.Profile ? "  · on" : ""),
+            Sub = (p.BuiltIn ? "Default" : "Custom") + $" · {p.Allow.Count} app{(p.Allow.Count == 1 ? "" : "s")}",
+            IsSelected = p.Id == _selectedProfile,
+        }).ToList();
+
+        var sel = _settings.Find(_selectedProfile);
+        if (sel == null) return;
+        if (!ProfileNameBox.IsKeyboardFocusWithin) ProfileNameBox.Text = sel.Name;
+        ProfileKind.Text = sel.BuiltIn ? "Default - you can rename it" : "Custom profile";
+        ProfileAppsTitle.Text = $"Allowed apps ({sel.Allow.Count})";
+        ProfileApps.ItemsSource = sel.Allow.Select(e => new EntryVm(e)).ToList();
+        ProfileEmpty.Visibility = sel.Allow.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        DeleteProfileButton.Visibility = sel.BuiltIn ? Visibility.Collapsed : Visibility.Visible;
+        SwitchToProfileButton.Content = sel.Id == _lastLive?.Profile ? "On now - back to Normal" : "Switch to this profile";
+    }
+
+    private void ProfileCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (((Button)sender).Tag is not string id) return;
+        _selectedProfile = id;
+        ProfilesMsg.Text = "";
+        ProfileNameBox.Text = _settings?.Find(id)?.Name ?? "";
+        ShowProfilesPage();
+    }
+
+    private async void NewProfile_Click(object sender, RoutedEventArgs e) => await CreateProfileAsync();
+
+    private async void NewProfileFromLive_Click(object sender, RoutedEventArgs e)
+    {
+        ShowView("Profiles");
+        await CreateProfileAsync();
+    }
+
+    private async Task CreateProfileAsync()
+    {
+        var r = await App.Engine.SendAsync(Cmd.GetSettings);
+        if (!r.Ok) { ShowProfilesMsg(r.Error, false); return; }
+        var s = r.As<WamiSettings>()!;
+        if (s.Profiles.Count >= WamiSettings.MaxProfiles)
+        {
+            ShowProfilesMsg($"You can have up to {WamiSettings.MaxProfiles} profiles.", false);
+            return;
+        }
+        var name = "My profile";
+        for (var i = 2; s.Profiles.Any(p => p.Name == name); i++) name = $"My profile {i}";
+        var id = "p" + Guid.NewGuid().ToString("N")[..10];
+        s.Profiles.Add(new Profile { Id = id, Name = name });
+        _selectedProfile = id;
+        if (await SaveAsync(s, $"Created \"{name}\" - give it a name and add apps."))
+        {
+            ProfileNameBox.Text = name;
+            ProfileNameBox.Focus();
+            ProfileNameBox.SelectAll();
+        }
+    }
+
+    private async void ProfileName_LostFocus(object sender, RoutedEventArgs e) => await RenameSelectedAsync();
+
+    private async void ProfileName_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter) await RenameSelectedAsync();
+    }
+
+    private async Task RenameSelectedAsync()
+    {
+        var name = ProfileNameBox.Text.Trim();
+        var sel = _settings?.Find(_selectedProfile);
+        if (_settings == null || sel == null || name.Length == 0 || name == sel.Name) return;
+        sel.Name = name;
+        await SaveAsync(_settings, $"Renamed to \"{name}\".");
     }
 
     private async void AddApps_Click(object sender, RoutedEventArgs e)
     {
-        var stream = (string)((Button)sender).Tag == "stream";
-        var picker = new AppPicker(stream ? "Add apps & games to Stream mode" : "Add apps to Call mode",
-            _lastLive?.BlockedNow ?? new List<string>())
-        { Owner = this };
-        if (picker.ShowDialog() == true) await AddEntriesAsync(stream, picker.Picked);
+        var sel = _settings?.Find(_selectedProfile);
+        if (sel == null) return;
+        var picker = new AppPicker($"Add apps & games to {sel.Name}", _lastLive?.BlockedNow ?? new List<string>()) { Owner = this };
+        if (picker.ShowDialog() == true) await AddEntriesAsync(sel.Id, picker.Picked);
     }
 
-    private async void RemoveStream_Click(object sender, RoutedEventArgs e) => await RemoveEntryAsync(true, ((Button)sender).Tag as string);
-    private async void RemoveCall_Click(object sender, RoutedEventArgs e) => await RemoveEntryAsync(false, ((Button)sender).Tag as string);
-
-    /// <summary>Adds allow-list entries and saves right away (the engine unblocks them immediately).</summary>
-    private async Task AddEntriesAsync(bool stream, IEnumerable<string> entries)
+    private async void RemoveApp_Click(object sender, RoutedEventArgs e)
     {
-        var r = await App.Engine.SendAsync(Cmd.GetSettings);
-        if (!r.Ok) { ShowListsMsg(r.Error, ok: false); return; }
-        var s = r.As<WamiSettings>()!;
-        var list = stream ? s.StreamAllow : s.CallAllow;
-        var added = new List<string>();
-        foreach (var entry in entries)
-        {
-            if (!list.Contains(entry, StringComparer.OrdinalIgnoreCase)) { list.Add(entry); added.Add(entry); }
-        }
-        if (added.Count == 0) { ShowListsMsg("Already allowed.", ok: true); return; }
-        await SaveAsync(s, $"Allowed in {(stream ? "Stream" : "Call")} mode: {string.Join(", ", added.Select(AllowRules.Title))}");
-    }
-
-    private async Task RemoveEntryAsync(bool stream, string? entry)
-    {
-        if (entry == null || _settings == null) return;
-        var list = stream ? _settings.StreamAllow : _settings.CallAllow;
-        list.RemoveAll(x => string.Equals(x, entry, StringComparison.OrdinalIgnoreCase));
+        var sel = _settings?.Find(_selectedProfile);
+        if (_settings == null || sel == null || ((Button)sender).Tag is not string entry) return;
+        sel.Allow.RemoveAll(x => string.Equals(x, entry, StringComparison.OrdinalIgnoreCase));
         await SaveAsync(_settings, $"Removed {AllowRules.Title(entry)}.");
     }
 
-    private async Task SaveAsync(WamiSettings s, string okMessage)
+    private async void SwitchToProfile_Click(object sender, RoutedEventArgs e)
     {
-        var r = await App.Engine.SendAsync(Cmd.SaveSettings, "settings", JsonSerializer.Serialize(s, Pipe.Json));
-        if (!r.Ok) { ShowListsMsg(r.Error, ok: false); return; }
-        _settings = r.As<WamiSettings>() ?? s;
-        ShowSettings();
-        ShowListsMsg(okMessage, ok: true);
+        if (_selectedProfile == null) return;
+        await SwitchProfileAsync(_selectedProfile == _lastLive?.Profile ? "off" : _selectedProfile);
+        ShowProfilesPage();
     }
 
-    private void ShowListsMsg(string? text, bool ok)
+    private async void DeleteProfile_Click(object sender, RoutedEventArgs e)
     {
-        ListsMsg.SetResourceReference(TextBlock.ForegroundProperty, ok ? "Good" : "Bad");
-        ListsMsg.Text = text ?? "";
+        var sel = _settings?.Find(_selectedProfile);
+        if (_settings == null || sel == null || sel.BuiltIn) return;
+        if (MessageBox.Show(this, $"Delete the profile \"{sel.Name}\"?" +
+                (sel.Id == _lastLive?.Profile ? "\n\nIt's on right now - WAMI goes back to Normal." : ""),
+                "WAMI", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        _settings.Profiles.Remove(sel);
+        _selectedProfile = null;
+        await SaveAsync(_settings, $"Deleted \"{sel.Name}\".");
+        await TickAsync();
+    }
+
+    /// <summary>Adds allow-list entries to a profile and saves right away (the engine unblocks them immediately).</summary>
+    private async Task AddEntriesAsync(string profileId, IEnumerable<string> entries)
+    {
+        var r = await App.Engine.SendAsync(Cmd.GetSettings);
+        if (!r.Ok) { ShowProfilesMsg(r.Error, false); return; }
+        var s = r.As<WamiSettings>()!;
+        var p = s.Find(profileId);
+        if (p == null) return;
+        var added = new List<string>();
+        foreach (var entry in entries)
+        {
+            if (!p.Allow.Contains(entry, StringComparer.OrdinalIgnoreCase)) { p.Allow.Add(entry); added.Add(entry); }
+        }
+        if (added.Count == 0) { ShowProfilesMsg("Already allowed.", true); return; }
+        await SaveAsync(s, $"Allowed in {p.Name}: {string.Join(", ", added.Select(AllowRules.Title))}");
+    }
+
+    private async Task<bool> SaveAsync(WamiSettings s, string okMessage)
+    {
+        var r = await App.Engine.SendAsync(Cmd.SaveSettings, "settings", JsonSerializer.Serialize(s, Pipe.Json));
+        if (!r.Ok) { ShowProfilesMsg(r.Error, false); return false; }
+        ApplySettings(r.As<WamiSettings>() ?? s);
+        ShowProfilesMsg(okMessage, true);
+        return true;
+    }
+
+    private void ShowProfilesMsg(string? text, bool ok)
+    {
+        ProfilesMsg.SetResourceReference(TextBlock.ForegroundProperty, ok ? "Good" : "Bad");
+        ProfilesMsg.Text = text ?? "";
+        if (_view == "Live")
+        {
+            ProfileStatus.SetResourceReference(TextBlock.ForegroundProperty, ok ? "Good" : "Bad");
+            ProfileStatus.Text = text ?? "";
+        }
     }
 
     private async void SaveSettings_Click(object sender, RoutedEventArgs e)
@@ -582,6 +791,7 @@ public partial class MainWindow : Window
         var r = await App.Engine.SendAsync(Cmd.SaveSettings, "settings", JsonSerializer.Serialize(_settings, Pipe.Json));
         SettingsMsg.SetResourceReference(TextBlock.ForegroundProperty, r.Ok ? "Good" : "Bad");
         SettingsMsg.Text = r.Ok ? "Saved." : r.Error;
+        if (r.Ok && r.As<WamiSettings>() is { } saved) ApplySettings(saved);
     }
 
     private async void ChangePin_Click(object sender, RoutedEventArgs e)
@@ -602,6 +812,16 @@ public partial class MainWindow : Window
 
 // ---------- small row models for the lists ----------
 
+public sealed record ProfileButtonVm(string Id, string Name, bool IsActive, bool IsBusy, bool Enabled);
+
+public sealed class ProfileCardVm
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Sub { get; set; } = "";
+    public bool IsSelected { get; set; }
+}
+
 public sealed class LiveRow
 {
     public string App { get; set; } = "";
@@ -619,6 +839,7 @@ public sealed class EntryVm
     public string Entry { get; }
     public string Title => AllowRules.Title(Entry);
     public string Detail => AllowRules.Detail(Entry);
+    public string Initial => Title.Length > 0 ? Title.Substring(0, 1).ToUpperInvariant() : "?";
 }
 
 public sealed class UsageVm

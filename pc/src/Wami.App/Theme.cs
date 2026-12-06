@@ -6,32 +6,69 @@ using Microsoft.Win32;
 
 namespace Wami.App;
 
-/// <summary>Follows the Windows light/dark app setting, live.</summary>
+/// <summary>
+/// Snowy night (dark) / sakura day (light).
+/// Default: follow the Windows light/dark setting. The sun/moon button picks one and remembers it
+/// for this Windows user (HKCU\Software\WAMI\Theme = system | night | day; removed on uninstall).
+/// </summary>
 internal static class Theme
 {
+    private const string KeyPath = @"Software\WAMI";
+
     public static bool IsDark { get; private set; } = true;
+
+    /// <summary>"system", "night" or "day".</summary>
+    public static string Preference { get; private set; } = "system";
 
     public static void Init()
     {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
+            if (key?.GetValue("Theme") is string p && (p == "night" || p == "day")) Preference = p;
+        }
+        catch { }
+
         Apply();
         SystemEvents.UserPreferenceChanged += (_, e) =>
         {
-            if (e.Category == UserPreferenceCategory.General)
+            if (e.Category == UserPreferenceCategory.General && Preference == "system")
                 Application.Current?.Dispatcher.BeginInvoke(new Action(Apply));
         };
     }
 
-    public static void Apply()
+    /// <summary>The sun/moon button: switch to the other look and remember it.</summary>
+    public static void Toggle()
     {
-        var light = false;
+        Preference = IsDark ? "day" : "night";
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(KeyPath);
+            key.SetValue("Theme", Preference);
+        }
+        catch { }
+        Apply();
+    }
+
+    private static bool WindowsUsesLight()
+    {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            light = key?.GetValue("AppsUseLightTheme") is int v && v == 1;
+            return key?.GetValue("AppsUseLightTheme") is int v && v == 1;
         }
-        catch { /* keep dark */ }
+        catch { return false; }
+    }
 
+    public static void Apply()
+    {
         if (Application.Current == null) return;
+        var light = Preference switch
+        {
+            "day" => true,
+            "night" => false,
+            _ => WindowsUsesLight(),
+        };
         IsDark = !light;
 
         var dict = new ResourceDictionary
@@ -43,7 +80,11 @@ internal static class Theme
         else merged.Add(dict);
 
         foreach (Window w in Application.Current.Windows) TitleBar(w);
+        Changed?.Invoke();
     }
+
+    /// <summary>Raised after the look changes (windows update their sun/moon icon).</summary>
+    public static event Action? Changed;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

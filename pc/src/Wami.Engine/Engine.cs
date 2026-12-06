@@ -135,7 +135,8 @@ public sealed class Engine : BackgroundService
                 })
                 .ToList(),
             Probe = _prober.Status,
-            Mode = _modes.Mode,
+            Profile = _modes.Active?.Id,
+            ProfileName = _modes.Active?.Name,
             BlockedNow = modeBlocked,
             Paused = paused,
             WindowsSlowed = wuSlowed,

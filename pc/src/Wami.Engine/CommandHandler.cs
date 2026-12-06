@@ -10,10 +10,13 @@ public sealed class CommandHandler
     private readonly Store _store;
     private readonly EngineState _state;
     private readonly ModeController _modes;
+    private readonly IHostApplicationLifetime _lifetime;
+    private readonly ILogger<CommandHandler> _log;
 
-    public CommandHandler(OwnerAuth auth, Store store, EngineState state, ModeController modes)
+    public CommandHandler(OwnerAuth auth, Store store, EngineState state, ModeController modes,
+                          IHostApplicationLifetime lifetime, ILogger<CommandHandler> log)
     {
-        _auth = auth; _store = store; _state = state; _modes = modes;
+        _auth = auth; _store = store; _state = state; _modes = modes; _lifetime = lifetime; _log = log;
     }
 
     public Response Handle(Request r)
@@ -74,16 +77,28 @@ public sealed class CommandHandler
                 try { s = JsonSerializer.Deserialize<WamiSettings>(json, Pipe.Json); }
                 catch (JsonException) { return Response.Fail("bad settings"); }
                 if (s == null) return Response.Fail("bad settings");
+                s.Normalize();
                 _store.SaveSettings(s);
                 _modes.UpdateSettings(s);
                 return Response.Success(s);
             }
 
             case Cmd.SetMode:
-                if (!Enum.TryParse<Mode>(r.Arg("mode"), ignoreCase: true, out var mode))
-                    return Response.Fail("mode must be off, stream or call");
-                _modes.SetMode(mode);
+            {
+                var id = r.Arg("profile");
+                if (string.IsNullOrEmpty(id) || id == "off") id = null;
+                return _modes.SetProfile(id) is { } e4 ? Response.Fail(e4) : Response.Success();
+            }
+
+            case Cmd.Shutdown:
+            {
+                // Quit WAMI completely. The engine stops normally (exit code 0), so Windows does NOT
+                // restart it; stopping runs the usual cleanup (blocks lifted, Windows Update restored).
+                // It starts again at the next boot, or from the dashboard's "Start WAMI" button.
+                _log.LogInformation("Quit requested by the owner");
+                _ = Task.Run(async () => { await Task.Delay(500); _lifetime.StopApplication(); });
                 return Response.Success();
+            }
 
             case Cmd.Pause:
             {

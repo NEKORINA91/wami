@@ -10,8 +10,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Wami.App</RootNamespace>
     <AssemblyName>WAMI</AssemblyName>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationIcon>Assets\wami.ico</ApplicationIcon>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
@@ -20,6 +21,11 @@
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
     <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\wami.ico" />
+    <Resource Include="Assets\wami-256.png" />
   </ItemGroup>
 
   <ItemGroup>

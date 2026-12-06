@@ -63,12 +63,12 @@ public sealed class Store : IDisposable
     public WamiSettings LoadSettings()
     {
         var json = Get("settings");
-        if (json == null) return new WamiSettings();
-        try { return JsonSerializer.Deserialize<WamiSettings>(json, Pipe.Json) ?? new WamiSettings(); }
-        catch { return new WamiSettings(); }
+        if (json == null) return new WamiSettings().Normalize();
+        try { return (JsonSerializer.Deserialize<WamiSettings>(json, Pipe.Json) ?? new WamiSettings()).Normalize(); }
+        catch { return new WamiSettings().Normalize(); }
     }
 
-    public void SaveSettings(WamiSettings s) => Set("settings", JsonSerializer.Serialize(s, Pipe.Json));
+    public void SaveSettings(WamiSettings s) => Set("settings", JsonSerializer.Serialize(s.Normalize(), Pipe.Json));
 
     // ---------- writes ----------
 
