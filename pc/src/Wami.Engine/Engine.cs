@@ -53,6 +53,7 @@ public sealed class Engine : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        if (Paths.Notice is string notice) _log.LogWarning("{Notice}", notice);
         _modes.Startup();
         _monitor.Start();
 

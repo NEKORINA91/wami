@@ -82,6 +82,11 @@ public partial class MainWindow : Window
         StartEngineButton.Visibility = Visibility.Collapsed;
 
         var r = await App.Engine.SendAsync(Cmd.Hello);
+        if (!r.Ok && r.Error == EngineClient.ImpostorError)
+        {
+            ShowImpostorWarning();
+            return;
+        }
         if (!r.Ok)
         {
             // Engine not running (e.g. after "Quit WAMI completely"): start it ourselves, no admin needed.
@@ -93,7 +98,8 @@ public partial class MainWindow : Window
 
             if (!r.Ok)
             {
-                ShowEngineProblem(started);
+                if (r.Error == EngineClient.ImpostorError) ShowImpostorWarning();
+                else ShowEngineProblem(started);
                 return;
             }
         }
@@ -124,6 +130,15 @@ public partial class MainWindow : Window
             if (r.Ok) break;
         }
         return r;
+    }
+
+    /// <summary>Audit H-1: something else is answering on WAMI's pipe. Nothing was sent.</summary>
+    private void ShowImpostorWarning()
+    {
+        UnlockButton.IsEnabled = false;
+        RetryButton.Visibility = Visibility.Visible;
+        StartEngineButton.Visibility = Visibility.Collapsed;
+        SetLockMessage(EngineClient.ImpostorError, true);
     }
 
     private void ShowEngineProblem(EngineService.Result result)

@@ -41,3 +41,8 @@ Remove-Item -Path 'HKCU:\Software\WAMI' -Recurse -Force
 
 # All WAMI data: history, settings, PIN hash, log
 Remove-Item "$env:ProgramData\WAMI" -Recurse -Force
+
+# Folders WAMI moved aside because they weren't safe (audit H-2). rmdir /s does not follow
+# junctions inside them, so nothing outside these folders can be deleted by accident.
+Get-ChildItem -Path $env:ProgramData -Directory -Filter 'WAMI.untrusted-*' -ErrorAction SilentlyContinue |
+    ForEach-Object { cmd.exe /c rmdir /s /q "`"$($_.FullName)`"" }

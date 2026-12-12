@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Wami.Engine</RootNamespace>
     <AssemblyName>WamiEngine</AssemblyName>
-    <Version>0.3.1</Version>
+    <Version>0.4.0</Version>
     <!-- Lets the project build on non-Windows machines too (CI, Linux). Harmless on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationManifest>app.manifest</ApplicationManifest>

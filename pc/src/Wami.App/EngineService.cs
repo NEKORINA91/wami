@@ -52,6 +52,44 @@ public static class EngineService
     [DllImport("advapi32.dll")]
     private static extern bool CloseServiceHandle(IntPtr handle);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SERVICE_STATUS_PROCESS
+    {
+        public uint ServiceType, CurrentState, ControlsAccepted, Win32ExitCode,
+                    ServiceSpecificExitCode, CheckPoint, WaitHint, ProcessId, ServiceFlags;
+    }
+
+    private const int SC_STATUS_PROCESS_INFO = 0;
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool QueryServiceStatusEx(IntPtr service, int infoLevel,
+        out SERVICE_STATUS_PROCESS buffer, int bufSize, out int bytesNeeded);
+
+    /// <summary>
+    /// Process ID of the WAMI service, as Windows' Service Control Manager reports it,
+    /// or 0 if it isn't running. Only Windows starts that process, from the admin-only install
+    /// folder, so a matching PID proves the dashboard is talking to the real engine (audit H-1).
+    /// </summary>
+    public static uint ServiceProcessId()
+    {
+        var scm = OpenSCManagerW(null, null, SC_MANAGER_CONNECT);
+        if (scm == IntPtr.Zero) return 0;
+        try
+        {
+            var svc = OpenServiceW(scm, "WAMI", SERVICE_QUERY_STATUS);
+            if (svc == IntPtr.Zero) return 0;
+            try
+            {
+                // ProcessId is non-zero whenever the service process exists (starting, running or stopping).
+                return QueryServiceStatusEx(svc, SC_STATUS_PROCESS_INFO, out var st,
+                           Marshal.SizeOf<SERVICE_STATUS_PROCESS>(), out _)
+                    ? st.ProcessId : 0;
+            }
+            finally { CloseServiceHandle(svc); }
+        }
+        finally { CloseServiceHandle(scm); }
+    }
+
     public static Result TryStart()
     {
         var scm = OpenSCManagerW(null, null, SC_MANAGER_CONNECT);

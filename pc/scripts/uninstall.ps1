@@ -32,4 +32,9 @@ if (-not $KeepHistory) {
     Remove-Item "$env:ProgramData\WAMI" -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# Folders WAMI moved aside because they weren't safe (audit H-2). rmdir /s does not follow
+# junctions inside them, so nothing outside these folders can be deleted by accident.
+Get-ChildItem -Path $env:ProgramData -Directory -Filter 'WAMI.untrusted-*' -ErrorAction SilentlyContinue |
+    ForEach-Object { cmd.exe /c rmdir /s /q "`"$($_.FullName)`"" }
+
 Write-Host "WAMI removed." -ForegroundColor Green

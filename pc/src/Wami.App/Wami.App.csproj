@@ -10,7 +10,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Wami.App</RootNamespace>
     <AssemblyName>WAMI</AssemblyName>
-    <Version>0.3.1</Version>
+    <Version>0.4.0</Version>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>Assets\wami.ico</ApplicationIcon>
     <ServerGarbageCollection>false</ServerGarbageCollection>

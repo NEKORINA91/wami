@@ -8,13 +8,20 @@ using Wami.Shared;
 namespace Wami.Engine;
 
 /// <summary>
-/// Local named pipe \\.\pipe\wami-engine. Signed-in users on this PC can connect (the PIN
+/// Local named pipe \\.\pipe\wami-engine.
+///
+/// Security (audit H-1): the engine must OWN the pipe name. Whenever WAMI has no live pipe instance,
+/// the next one is created with FirstPipeInstance, which fails if any other program already holds
+/// the name - WAMI then refuses to share it and logs an error, instead of quietly joining an
+/// impostor's pipe. The dashboard also checks that whoever answers is the real WAMI service
+/// (EngineClient.VerifyServer) before it sends anything, including the PIN. Signed-in users on this PC can connect (the PIN
 /// protects the actual data and controls); connections from other computers on the
 /// network are denied outright.
 /// </summary>
 public sealed class PipeServer : BackgroundService
 {
     private const int MaxLine = 256 * 1024;
+    private int _live; // pipe instances WAMI currently holds (listening or connected)
     private readonly CommandHandler _handler;
     private readonly ILogger<PipeServer> _log;
 
@@ -43,15 +50,35 @@ public sealed class PipeServer : BackgroundService
         while (!ct.IsCancellationRequested)
         {
             NamedPipeServerStream? server = null;
+            var counted = false;
             try
             {
-                server = NamedPipeServerStreamAcl.Create(Pipe.Name, PipeDirection.InOut,
-                    maxNumberOfServerInstances: 8, PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous, 0, 0, Security());
+                // No instance of ours alive = the name is free, so claim it exclusively.
+                var options = PipeOptions.Asynchronous;
+                if (Volatile.Read(ref _live) == 0) options |= PipeOptions.FirstPipeInstance;
+
+                try
+                {
+                    server = NamedPipeServerStreamAcl.Create(Pipe.Name, PipeDirection.InOut,
+                        maxNumberOfServerInstances: 8, PipeTransmissionMode.Byte,
+                        options, 0, 0, Security());
+                }
+                catch (Exception ex) when ((options & PipeOptions.FirstPipeInstance) != 0 &&
+                                           ex is UnauthorizedAccessException or IOException)
+                {
+                    _log.LogError("SECURITY: another program is holding WAMI's pipe name (\\.\\pipe\\{Name}). " +
+                                  "WAMI will not share it. Retrying every 5 s.", Pipe.Name);
+                    await Task.Delay(5000, ct);
+                    continue;
+                }
+
+                Interlocked.Increment(ref _live);
+                counted = true;
                 await server.WaitForConnectionAsync(ct);
                 var s = server;
                 server = null;
-                _ = Task.Run(() => Serve(s, ct), ct);
+                counted = false; // Serve() now owns the instance and the count
+                _ = Task.Run(() => Serve(s, ct));
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
@@ -59,11 +86,21 @@ public sealed class PipeServer : BackgroundService
                 _log.LogWarning(ex, "Pipe accept failed");
                 await Task.Delay(1000, ct).ContinueWith(_ => { });
             }
-            finally { server?.Dispose(); }
+            finally
+            {
+                server?.Dispose();
+                if (counted) Interlocked.Decrement(ref _live);
+            }
         }
     }
 
     private async Task Serve(NamedPipeServerStream pipe, CancellationToken ct)
+    {
+        try { await ServeCore(pipe, ct); }
+        finally { Interlocked.Decrement(ref _live); }
+    }
+
+    private async Task ServeCore(NamedPipeServerStream pipe, CancellationToken ct)
     {
         await using var _ = pipe;
         using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 4096, leaveOpen: true);

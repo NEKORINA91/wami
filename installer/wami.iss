@@ -4,7 +4,7 @@
 ; push a tag like v0.2.0 and the "release" workflow attaches WAMI-Setup-0.2.0.exe to a GitHub Release.
 
 #ifndef AppVersion
-  #define AppVersion "0.3.1"
+  #define AppVersion "0.4.0"
 #endif
 #ifndef SelfContained
   #define SelfContained "true"
@@ -40,6 +40,11 @@ SetupIconFile=..\pc\src\Wami.App\Assets\wami.ico
 [Tasks]
 Name: "autostart"; Description: "Show the WAMI tray icon when I sign in"
 Name: "panicshortcut"; Description: "Put a 'WAMI Emergency Stop' shortcut on the desktop"
+
+[Dirs]
+; Audit H-2: create the data folder during install (owned by Administrators), so it already exists
+; before anyone else could make it. The engine then checks the owner and locks it to SYSTEM + Administrators.
+Name: "{commonappdata}\WAMI"; Permissions: system-full admins-full
 
 [Files]
 Source: "..\publish\Engine\*"; DestDir: "{app}\Engine"; Flags: recursesubdirs ignoreversion
