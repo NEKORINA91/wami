@@ -29,7 +29,7 @@ public static class Cmd
 
     // Token needed (owner only)
     public const string Lock = "lock";
-    public const string ChangePin = "changePin"; // args: pin (new)
+    public const string ChangePin = "changePin"; // args: oldPin (current), pin (new, 6+ chars)
     public const string Live = "live";           // -> LiveSnapshot
     public const string Usage = "usage";         // args: from, to (unix seconds UTC) -> List<UsageRow>
     public const string Daily = "daily";         // args: days -> List<DayRow>
@@ -80,6 +80,8 @@ public sealed class UnlockResult
 {
     public string Token { get; set; } = "";
     public int ExpiresInMinutes { get; set; }
+    /// <summary>True when the PIN is shorter than today's minimum (set before v0.5) - suggest changing it.</summary>
+    public bool WeakPin { get; set; }
 }
 
 /// <summary>Live speed of one app over the last second.</summary>

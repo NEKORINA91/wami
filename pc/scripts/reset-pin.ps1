@@ -6,7 +6,10 @@
 #>
 param([string]$InstallDir = "$env:ProgramFiles\WAMI")
 
-Stop-Service -Name WAMI -Force
+sc.exe stop WAMI | Out-Null
+$deadline = (Get-Date).AddSeconds(15)
+while ((Get-Process -Name WamiEngine -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) { Start-Sleep -Milliseconds 500 }
+Get-Process -Name WamiEngine -ErrorAction SilentlyContinue | Stop-Process -Force
 & "$InstallDir\Engine\WamiEngine.exe" --reset-pin
 Start-Service -Name WAMI
 Write-Host "Open WAMI and set a new PIN." -ForegroundColor Green

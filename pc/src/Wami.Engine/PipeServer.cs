@@ -105,6 +105,7 @@ public sealed class PipeServer : BackgroundService
         await using var _ = pipe;
         using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 4096, leaveOpen: true);
         await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true };
+        string? client = null;
         try
         {
             while (!ct.IsCancellationRequested && pipe.IsConnected)
@@ -113,11 +114,14 @@ public sealed class PipeServer : BackgroundService
                 if (line == null) break;
                 if (line.Length > MaxLine) break;
 
+                // Which Windows account is this? (Windows only allows asking after the first read.)
+                client ??= ClientAccount(pipe);
+
                 Response resp;
                 try
                 {
                     var req = JsonSerializer.Deserialize<Request>(line, Pipe.Json);
-                    resp = req == null ? Response.Fail("empty request") : _handler.Handle(req);
+                    resp = req == null ? Response.Fail("empty request") : _handler.Handle(req, client);
                 }
                 catch (JsonException) { resp = Response.Fail("bad json"); }
                 catch (Exception ex)
@@ -131,5 +135,24 @@ public sealed class PipeServer : BackgroundService
         }
         catch (IOException) { /* client went away */ }
         catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// The connecting Windows account's SID. The dashboard connects with "Identification" level,
+    /// which lets the engine see who it is but never act as that user.
+    /// </summary>
+    private static string ClientAccount(NamedPipeServerStream pipe)
+    {
+        string? sid = null;
+        try
+        {
+            pipe.RunAsClient(() =>
+            {
+                using var id = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
+                sid = id.User?.Value;
+            });
+        }
+        catch { }
+        return sid ?? "unknown";
     }
 }

@@ -21,6 +21,15 @@ if (-not $admin) {
 }
 
 $ErrorActionPreference = 'Continue'
+function Stop-WamiService([int]$Seconds = 15) {
+    # Never hangs (audit M-4): ask the engine to stop, wait up to $Seconds, then force it closed.
+    sc.exe stop WAMI 2>$null | Out-Null
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Process -Name WamiEngine -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
+        Start-Sleep -Milliseconds 500
+    }
+    Get-Process -Name WamiEngine -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
 Write-Host "`n=== WAMI EMERGENCY STOP ===`n" -ForegroundColor Red
 
 Write-Host "1/4 Closing the WAMI app..."
@@ -28,10 +37,9 @@ Get-Process -Name WAMI -ErrorAction SilentlyContinue | Stop-Process -Force
 
 Write-Host "2/4 Stopping and disabling the WAMI engine..."
 if (Get-Service -Name WAMI -ErrorAction SilentlyContinue) {
-    Set-Service -Name WAMI -StartupType Disabled
-    Stop-Service -Name WAMI -Force -ErrorAction SilentlyContinue
+    sc.exe config WAMI start= disabled | Out-Null
 }
-Get-Process -Name WamiEngine -ErrorAction SilentlyContinue | Stop-Process -Force
+Stop-WamiService
 # The kernel traffic counter session can outlive a killed engine - stop it too.
 logman stop "WAMI-Net" -ets 2>$null | Out-Null
 

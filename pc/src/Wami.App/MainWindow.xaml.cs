@@ -110,7 +110,7 @@ public partial class MainWindow : Window
         _creatingPin = !hello.HasPin;
         LockTitle.Text = _creatingPin ? "Create your owner PIN" : "Enter your owner PIN";
         LockHint.Text = _creatingPin
-            ? "First time here. This PIN makes you the owner: only you can see the dashboard and change anything. 4+ characters."
+            ? "First time here. This PIN makes you the owner: only you can see the dashboard and change anything. 6+ characters, nothing too easy like 123456."
             : "Only the owner can see the dashboard or change anything.";
         PinConfirmBox.Visibility = PinConfirmLabel.Visibility = _creatingPin ? Visibility.Visible : Visibility.Collapsed;
         UnlockButton.Content = _creatingPin ? "Create PIN" : "Unlock";
@@ -208,9 +208,12 @@ public partial class MainWindow : Window
         PinConfirmBox.Clear();
 
         if (!r.Ok) { SetLockMessage(r.Error ?? "Wrong PIN.", true); return; }
-        App.Engine.Token = r.As<UnlockResult>()!.Token;
+        var unlocked = r.As<UnlockResult>()!;
+        App.Engine.Token = unlocked.Token;
         _creatingPin = false;
         ShowDash();
+        if (unlocked.WeakPin && Application.Current is App app)
+            app.Notify("Please choose a longer PIN", "Your PIN is shorter than 6 characters. Change it in Settings -> Change owner PIN.");
     }
 
     public void ShowLock()
@@ -314,7 +317,12 @@ public partial class MainWindow : Window
         DownText.Text = Format.Speed(live.DownBps);
         UpText.Text = Format.Speed(live.UpBps);
 
-        if (_switching == null)
+        if (_switching == null && !live.PerAppAvailable)
+        {
+            ProfileStatus.SetResourceReference(TextBlock.ForegroundProperty, "Bad");
+            ProfileStatus.Text = "Per-app tracking is off, so profiles can't block apps right now. Quit WAMI and open it again, or restart the PC.";
+        }
+        else if (_switching == null)
         {
             ProfileStatus.SetResourceReference(TextBlock.ForegroundProperty, live.Profile == null ? "Muted" : "Good");
             ProfileStatus.Text = live.Profile == null
@@ -871,8 +879,12 @@ public partial class MainWindow : Window
             PinMsg.Text = "The two PINs don't match.";
             return;
         }
-        var r = await App.Engine.SendAsync(Cmd.ChangePin, "pin", NewPin1.Password);
-        NewPin1.Clear(); NewPin2.Clear();
+        var r = await App.Engine.SendAsync(Cmd.ChangePin, new Dictionary<string, string>
+        {
+            ["oldPin"] = OldPin.Password,
+            ["pin"] = NewPin1.Password,
+        });
+        OldPin.Clear(); NewPin1.Clear(); NewPin2.Clear();
         if (r.Ok) App.Engine.Token = r.As<UnlockResult>()!.Token;
         PinMsg.SetResourceReference(TextBlock.ForegroundProperty, r.Ok ? "Good" : "Bad");
         PinMsg.Text = r.Ok ? "PIN changed. Other unlocked sessions were logged out." : r.Error;

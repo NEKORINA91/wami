@@ -198,25 +198,23 @@ public partial class App : Application
     /// </summary>
     private void EmergencyStop()
     {
+        // WAMI's own engine program does the emergency stop (no PowerShell, time limits everywhere).
+        var engine = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "Engine", "WamiEngine.exe"));
         var script = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "panic.ps1"));
-        if (!System.IO.File.Exists(script))
+        System.Diagnostics.ProcessStartInfo psi;
+        if (System.IO.File.Exists(engine))
+            psi = new System.Diagnostics.ProcessStartInfo(engine, "--emergency-stop");
+        else if (System.IO.File.Exists(script))
+            psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\"");
+        else
         {
-            MessageBox.Show("panic.ps1 not found next to WAMI.\nRun pc\\scripts\\PANIC.cmd from the repo instead.", "WAMI");
+            MessageBox.Show("WAMI's emergency stop wasn't found.\nUse Start menu > WAMI Emergency Stop, or pc\\scripts\\PANIC.cmd from the repo.", "WAMI");
             return;
         }
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe",
-                $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\"")
-            {
-                UseShellExecute = true,
-                Verb = "runas", // Windows asks "allow admin?" - click Yes
-            });
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            // You clicked "No" on the admin prompt - nothing happens.
-        }
+        psi.UseShellExecute = true;
+        psi.Verb = "runas"; // Windows asks "allow admin?" - click Yes
+        try { System.Diagnostics.Process.Start(psi); }
+        catch (System.ComponentModel.Win32Exception) { /* "No" on the admin prompt - nothing happens */ }
     }
 
     private void ExitApp()

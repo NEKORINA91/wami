@@ -199,7 +199,7 @@ public sealed class ModeController
 
     private void SafeBlock(string path)
     {
-        try { Firewall.Block(path, Path.GetFileName(path)); }
+        try { Firewall.Block(path); }
         catch (Exception ex) { _log.LogWarning(ex, "Could not block {Path}", path); }
     }
 

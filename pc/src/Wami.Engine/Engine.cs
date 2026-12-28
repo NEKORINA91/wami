@@ -54,6 +54,7 @@ public sealed class Engine : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         if (Paths.Notice is string notice) _log.LogWarning("{Notice}", notice);
+        if (Store.RecoveryNotice is string db) _log.LogWarning("{Notice}", db);
         _modes.Startup();
         _monitor.Start();
 
@@ -114,7 +115,13 @@ public sealed class Engine : BackgroundService
             _minute[a.Name] = (m.Down + a.Down, m.Up + a.Up);
         }
 
-        // 3. let the modes react
+        // 3. let the profile react - but if per-app tracking has stopped, a profile can't block
+        //    anything any more: go back to Normal instead of pretending (audit M-7).
+        if (!_monitor.Running && _modes.Active != null)
+        {
+            _log.LogWarning("Per-app tracking stopped while {Profile} was on - switching to Normal", _modes.Active.Name);
+            _modes.SetProfile(null);
+        }
         var samples = apps.Select(kv => new ModeController.SampleApp(kv.Key, kv.Value.Name, kv.Value.Path,
             kv.Value.Down, kv.Value.Up, kv.Value.Pids)).ToList();
         _modes.OnSample(samples);

@@ -12,14 +12,16 @@ public sealed class CommandHandler
     private readonly ModeController _modes;
     private readonly IHostApplicationLifetime _lifetime;
     private readonly ILogger<CommandHandler> _log;
+    private readonly TrafficMonitor _monitor;
 
     public CommandHandler(OwnerAuth auth, Store store, EngineState state, ModeController modes,
-                          IHostApplicationLifetime lifetime, ILogger<CommandHandler> log)
+                          IHostApplicationLifetime lifetime, ILogger<CommandHandler> log, TrafficMonitor monitor)
     {
-        _auth = auth; _store = store; _state = state; _modes = modes; _lifetime = lifetime; _log = log;
+        _auth = auth; _store = store; _state = state; _modes = modes; _lifetime = lifetime; _log = log; _monitor = monitor;
     }
 
-    public Response Handle(Request r)
+    /// <param name="client">The Windows account (SID) that sent the request - lockouts are per account.</param>
+    public Response Handle(Request r, string client)
     {
         switch (r.Cmd)
         {
@@ -31,10 +33,10 @@ public sealed class CommandHandler
                 });
 
             case Cmd.SetPin:
-                return _auth.SetFirstPin(r.Arg("pin")) is { } e1 ? Response.Fail(e1) : Unlock(r.Arg("pin"));
+                return _auth.SetFirstPin(r.Arg("pin")) is { } e1 ? Response.Fail(e1) : Unlock(r.Arg("pin"), client);
 
             case Cmd.Unlock:
-                return Unlock(r.Arg("pin"));
+                return Unlock(r.Arg("pin"), client);
         }
 
         if (!_auth.Check(r.Token)) return Response.Fail("locked");
@@ -46,8 +48,8 @@ public sealed class CommandHandler
                 return Response.Success();
 
             case Cmd.ChangePin:
-                if (_auth.ChangePin(r.Arg("pin")) is { } e2) return Response.Fail(e2);
-                return Unlock(r.Arg("pin"));
+                if (_auth.ChangePin(r.Arg("oldPin"), r.Arg("pin"), client) is { } e2) return Response.Fail(e2);
+                return Unlock(r.Arg("pin"), client);
 
             case Cmd.Live:
                 return Response.Success(_state.Live);
@@ -87,6 +89,13 @@ public sealed class CommandHandler
             {
                 var id = r.Arg("profile");
                 if (string.IsNullOrEmpty(id) || id == "off") id = null;
+
+                // Audit M-7: without per-app tracking a profile can't see (or block) anything,
+                // so turning one on would only pretend to work.
+                if (id != null && !_monitor.Running)
+                    return Response.Fail("Per-app tracking isn't working right now, so a profile couldn't block anything. " +
+                                         "Restart the PC (or Quit WAMI and open it again) and try once more.");
+
                 return _modes.SetProfile(id) is { } e4 ? Response.Fail(e4) : Response.Success();
             }
 
@@ -120,12 +129,17 @@ public sealed class CommandHandler
         return Response.Fail($"unknown command '{r.Cmd}'");
     }
 
-    private Response Unlock(string? pin)
+    private Response Unlock(string? pin, string client)
     {
-        var (token, err) = _auth.Unlock(pin);
+        var (token, weak, err) = _auth.Unlock(pin, client);
         return token == null
             ? Response.Fail(err ?? "Wrong PIN.")
-            : Response.Success(new UnlockResult { Token = token, ExpiresInMinutes = (int)OwnerAuth.SessionIdle.TotalMinutes });
+            : Response.Success(new UnlockResult
+            {
+                Token = token,
+                ExpiresInMinutes = (int)OwnerAuth.SessionIdle.TotalMinutes,
+                WeakPin = weak,
+            });
     }
 
     private static int Days(Request r, int fallback) =>

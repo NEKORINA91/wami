@@ -17,6 +17,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $pc = Split-Path $PSScriptRoot -Parent
+function Stop-WamiService([int]$Seconds = 15) {
+    # Never hangs (audit M-4): ask the engine to stop, wait up to $Seconds, then force it closed.
+    sc.exe stop WAMI 2>$null | Out-Null
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Process -Name WamiEngine -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
+        Start-Sleep -Milliseconds 500
+    }
+    Get-Process -Name WamiEngine -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
 
 Write-Host "`n== WAMI install ==" -ForegroundColor Magenta
 
@@ -24,7 +34,7 @@ Write-Host "`n== WAMI install ==" -ForegroundColor Magenta
 $svc = Get-Service -Name WAMI -ErrorAction SilentlyContinue
 if ($svc -and $svc.Status -ne 'Stopped') {
     Write-Host "Stopping the WAMI service..."
-    Stop-Service -Name WAMI -Force
+    Stop-WamiService
 }
 Get-Process -Name WAMI -ErrorAction SilentlyContinue | Stop-Process -Force
 
@@ -65,8 +75,8 @@ $lnk.Save()
 Copy-Item "$PSScriptRoot\panic.ps1" "$InstallDir\panic.ps1" -Force
 $desktop = [Environment]::GetFolderPath('Desktop')
 $panic = $shell.CreateShortcut("$desktop\WAMI Emergency Stop.lnk")
-$panic.TargetPath = "powershell.exe"
-$panic.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$InstallDir\panic.ps1`""
+$panic.TargetPath = "$InstallDir\Engine\WamiEngine.exe"
+$panic.Arguments = "--emergency-stop"
 $panic.IconLocation = "shell32.dll,131"
 $panic.Description = "Turn WAMI fully off and unblock everything"
 $panic.Save()

@@ -10,12 +10,21 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+function Stop-WamiService([int]$Seconds = 15) {
+    # Never hangs (audit M-4): ask the engine to stop, wait up to $Seconds, then force it closed.
+    sc.exe stop WAMI 2>$null | Out-Null
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Process -Name WamiEngine -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
+        Start-Sleep -Milliseconds 500
+    }
+    Get-Process -Name WamiEngine -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
 
 Get-Process -Name WAMI -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # Stopping the service makes the engine remove its firewall rules and restore Windows Update limits.
 if (Get-Service -Name WAMI -ErrorAction SilentlyContinue) {
-    Stop-Service -Name WAMI -Force
+    Stop-WamiService
     sc.exe delete WAMI | Out-Null
 }
 

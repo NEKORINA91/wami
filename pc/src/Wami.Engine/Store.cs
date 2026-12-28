@@ -17,24 +17,69 @@ public sealed class Store : IDisposable
     private readonly SqliteConnection _db;
     private readonly object _lock = new();
 
+    /// <summary>Set when a damaged database was moved aside at start-up (logged by the engine).</summary>
+    public static string? RecoveryNotice { get; private set; }
+
     public Store()
     {
         Paths.EnsureDataDir();
-        _db = new SqliteConnection($"Data Source={Paths.Database}");
-        _db.Open();
-        Exec("PRAGMA journal_mode=WAL;");
-        Exec("PRAGMA synchronous=NORMAL;");
-        Exec("""
-            CREATE TABLE IF NOT EXISTS usage_min(
-                minute INTEGER NOT NULL, app TEXT NOT NULL, down INTEGER NOT NULL, up INTEGER NOT NULL,
-                PRIMARY KEY(minute, app));
-            CREATE TABLE IF NOT EXISTS quality_min(
-                minute INTEGER PRIMARY KEY, pings INTEGER NOT NULL, lost INTEGER NOT NULL,
-                lat_sum INTEGER NOT NULL, lat_max INTEGER NOT NULL, hotspot_lost INTEGER NOT NULL);
-            CREATE TABLE IF NOT EXISTS drops(
-                id INTEGER PRIMARY KEY AUTOINCREMENT, start_utc INTEGER NOT NULL, end_utc INTEGER, kind TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            """);
+        try
+        {
+            _db = Open();
+        }
+        catch (Exception ex)
+        {
+            // Audit M-3: a damaged database (power cut, disk error...) must not stop WAMI from
+            // starting - that would leave old blocks in place. Move it aside and start fresh.
+            var aside = $"{Paths.Database}.damaged-{DateTime.UtcNow:yyyyMMddHHmmss}";
+            SqliteConnection.ClearAllPools();
+            foreach (var ext in new[] { "", "-wal", "-shm" })
+            {
+                try { if (File.Exists(Paths.Database + ext)) File.Move(Paths.Database + ext, aside + ext); }
+                catch { }
+            }
+            RecoveryNotice = $"The WAMI database was damaged ({ex.Message}). It was moved to {aside} and a new one " +
+                             "was started: history, profiles and the owner PIN start fresh (set a new PIN).";
+            _db = Open();
+        }
+    }
+
+    private static SqliteConnection Open()
+    {
+        var db = new SqliteConnection($"Data Source={Paths.Database}");
+        try
+        {
+            db.Open();
+            void Run(string sql) { using var c = db.CreateCommand(); c.CommandText = sql; c.ExecuteNonQuery(); }
+
+            using (var check = db.CreateCommand())
+            {
+                check.CommandText = "PRAGMA quick_check;";
+                var result = check.ExecuteScalar() as string;
+                if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("integrity check failed: " + result);
+            }
+
+            Run("PRAGMA journal_mode=WAL;");
+            Run("PRAGMA synchronous=NORMAL;");
+            Run("""
+                CREATE TABLE IF NOT EXISTS usage_min(
+                    minute INTEGER NOT NULL, app TEXT NOT NULL, down INTEGER NOT NULL, up INTEGER NOT NULL,
+                    PRIMARY KEY(minute, app));
+                CREATE TABLE IF NOT EXISTS quality_min(
+                    minute INTEGER PRIMARY KEY, pings INTEGER NOT NULL, lost INTEGER NOT NULL,
+                    lat_sum INTEGER NOT NULL, lat_max INTEGER NOT NULL, hotspot_lost INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS drops(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, start_utc INTEGER NOT NULL, end_utc INTEGER, kind TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                """);
+            return db;
+        }
+        catch
+        {
+            db.Dispose();
+            throw;
+        }
     }
 
     // ---------- key/value ----------

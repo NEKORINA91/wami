@@ -521,11 +521,23 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="Change owner PIN" Style="{StaticResource H2}"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
-                                <PasswordBox x:Name="NewPin1" Width="160" Margin="0,0,8,0"/>
-                                <PasswordBox x:Name="NewPin2" Width="160" Margin="0,0,8,0"/>
-                                <Button Content="Change PIN" Click="ChangePin_Click"/>
-                            </StackPanel>
+                            <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,8"
+                                       Text="New PINs need 6+ characters (letters and numbers both work). Nothing too easy like 123456."/>
+                            <WrapPanel Margin="0,0,0,8">
+                                <StackPanel Margin="0,0,8,6">
+                                    <TextBlock Text="Current PIN" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                    <PasswordBox x:Name="OldPin" Width="160"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,8,6">
+                                    <TextBlock Text="New PIN" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                    <PasswordBox x:Name="NewPin1" Width="160"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,8,6">
+                                    <TextBlock Text="New PIN again" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+                                    <PasswordBox x:Name="NewPin2" Width="160"/>
+                                </StackPanel>
+                                <Button Content="Change PIN" Click="ChangePin_Click" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                            </WrapPanel>
                             <TextBlock x:Name="PinMsg"/>
                         </StackPanel>
                     </Border>

@@ -83,7 +83,10 @@ public sealed class EngineClient : IDisposable
     {
         if (_pipe is { IsConnected: true }) return;
         Reset();
-        _pipe = new NamedPipeClientStream(".", Pipe.Name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        // "Identification": the engine may see which Windows account is asking (for per-account
+        // PIN lockouts) but can never act as this user.
+        _pipe = new NamedPipeClientStream(".", Pipe.Name, PipeDirection.InOut, PipeOptions.Asynchronous,
+            System.Security.Principal.TokenImpersonationLevel.Identification);
         try
         {
             await _pipe.ConnectAsync(2000).ConfigureAwait(false);

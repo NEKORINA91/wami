@@ -60,7 +60,13 @@ public sealed class WindowsUpdateThrottle
     public void Restore()
     {
         var json = _store.Get(BackupKey);
-        if (json == null) return;
+        if (json == null)
+        {
+            // No backup but the marker exists = WAMI's caps are still set and the backup was lost
+            // (e.g. the database was damaged). Remove WAMI's values so Windows Update is normal again.
+            if (File.Exists(Flag)) RemoveOwnValues();
+            return;
+        }
         try
         {
             var backup = JsonSerializer.Deserialize<Dictionary<string, int?>>(json) ?? new();
@@ -79,6 +85,20 @@ public sealed class WindowsUpdateThrottle
             _store.Set(BackupKey, null);
             try { File.Delete(Flag); } catch { }
         }
+    }
+
+    /// <summary>Removes the three values WAMI sets (used only when the backup is gone).</summary>
+    public static void RemoveOwnValues()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(KeyPath, writable: true);
+            if (key != null)
+                foreach (var v in Values) key.DeleteValue(v, throwOnMissingValue: false);
+            RestartDeliveryOptimization();
+        }
+        catch { }
+        try { File.Delete(Flag); } catch { }
     }
 
     /// <summary>

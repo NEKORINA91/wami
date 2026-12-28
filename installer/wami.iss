@@ -4,7 +4,7 @@
 ; push a tag like v0.2.0 and the "release" workflow attaches WAMI-Setup-0.2.0.exe to a GitHub Release.
 
 #ifndef AppVersion
-  #define AppVersion "0.4.0"
+  #define AppVersion "0.5.0"
 #endif
 #ifndef SelfContained
   #define SelfContained "true"
@@ -56,10 +56,11 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreve
 
 [Icons]
 Name: "{autoprograms}\WAMI"; Filename: "{app}\App\WAMI.exe"
-Name: "{autoprograms}\WAMI Emergency Stop"; Filename: "powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\panic.ps1"""; IconFilename: "{sys}\shell32.dll"; IconIndex: 131
-Name: "{autodesktop}\WAMI Emergency Stop"; Filename: "powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\panic.ps1"""; IconFilename: "{sys}\shell32.dll"; IconIndex: 131; \
+; Emergency stop runs WAMI's own engine program (no PowerShell needed, can't hang).
+Name: "{autoprograms}\WAMI Emergency Stop"; Filename: "{app}\Engine\WamiEngine.exe"; \
+  Parameters: "--emergency-stop"; IconFilename: "{sys}\shell32.dll"; IconIndex: 131
+Name: "{autodesktop}\WAMI Emergency Stop"; Filename: "{app}\Engine\WamiEngine.exe"; \
+  Parameters: "--emergency-stop"; IconFilename: "{sys}\shell32.dll"; IconIndex: 131; \
   Tasks: panicshortcut
 
 [Registry]
@@ -80,6 +81,10 @@ Filename: "{app}\App\WAMI.exe"; Description: "Open WAMI now"; Flags: postinstall
 
 [UninstallRun]
 ; Stops the engine (which lifts its blocks), deletes the service and removes every change WAMI made.
+; 1) WAMI's own engine program (no PowerShell, time limits on every step)
+Filename: "{app}\Engine\WamiEngine.exe"; Parameters: "--cleanup"; \
+  Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "WamiEngineCleanup"
+; 2) Fallback in case 1) couldn't run (e.g. the engine files were damaged)
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\cleanup.ps1"""; \
   Flags: runhidden waituntilterminated; RunOnceId: "WamiCleanup"
 
@@ -122,8 +127,10 @@ begin
   if CurStep = ssInstall then
   begin
     { Updating: stop the old engine and tray app so their files can be replaced. }
-    Exec('powershell.exe', '-NoProfile -Command "Stop-Service WAMI -Force -ErrorAction SilentlyContinue"',
-         '', SW_HIDE, ewWaitUntilTerminated, Code);
+    { No PowerShell and no endless wait: ask the engine to stop, give it a few seconds, then force-close. }
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM WAMI.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec(ExpandConstant('{sys}\sc.exe'), 'stop WAMI', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Sleep(5000);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM WamiEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   end;
 end;

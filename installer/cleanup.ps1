@@ -1,19 +1,26 @@
 <#
-  Run by the WAMI uninstaller (as admin, hidden). Removes every change WAMI made to this PC,
+  FALLBACK only: the uninstaller first runs "WamiEngine.exe --cleanup" (no PowerShell needed).
+  This script then repeats the same steps in case that couldn't run. Runs as admin, hidden. Removes every change WAMI made to this PC,
   including leftovers from the developer install script (pc\scripts\install.ps1).
   The uninstaller then deletes C:\Program Files\WAMI and C:\ProgramData\WAMI.
 #>
 $ErrorActionPreference = 'SilentlyContinue'
+function Stop-WamiService([int]$Seconds = 15) {
+    # Never hangs (audit M-4): ask the engine to stop, wait up to $Seconds, then force it closed.
+    sc.exe stop WAMI 2>$null | Out-Null
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Process -Name WamiEngine -ErrorAction SilentlyContinue) -and ((Get-Date) -lt $deadline)) {
+        Start-Sleep -Milliseconds 500
+    }
+    Get-Process -Name WamiEngine -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}
 
 # Tray app
 Get-Process -Name WAMI | Stop-Process -Force
 
 # Engine service. A clean stop makes the engine lift its own blocks and Windows Update caps.
-if (Get-Service -Name WAMI) {
-    Stop-Service -Name WAMI -Force
-    sc.exe delete WAMI | Out-Null
-}
-Get-Process -Name WamiEngine | Stop-Process -Force
+Stop-WamiService
+sc.exe delete WAMI | Out-Null
 logman stop "WAMI-Net" -ets 2>$null | Out-Null
 
 # Firewall rules (in case the engine couldn't remove them)
