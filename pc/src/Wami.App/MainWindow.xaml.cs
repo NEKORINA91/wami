@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Wami.Shared;
@@ -37,6 +38,13 @@ public partial class MainWindow : Window
     private WamiSettings? _settings;
     private string? _switching;          // profile id being switched to (spinner)
     private string _profileButtonsKey = "";
+
+    // Header "Who ate my internet? <answer>" - the answer retypes itself when it changes.
+    private readonly DispatcherTimer _typeTimer = new() { Interval = TimeSpan.FromMilliseconds(55) };
+    private string _headTarget = "";
+    private string _headPending = "";
+    private int _headPendingTicks;
+    private int _headShown;
     private string? _selectedProfile;    // Profiles page selection
 
     public MainWindow()
@@ -46,7 +54,9 @@ public partial class MainWindow : Window
         _timer.Tick += async (_, _) => await TickAsync();
         SourceInitialized += (_, _) => Theme.TitleBar(this);
         Loaded += async (_, _) => await CheckEngineAsync();
-        Closed += (_, _) => { _timer.Stop(); Theme.Changed -= UpdateThemeIcon; };
+        Closed += (_, _) => { _timer.Stop(); _typeTimer.Stop(); Theme.Changed -= UpdateThemeIcon; };
+        _typeTimer.Tick += (_, _) => TypeStep();
+        ShowHeadline("checking...");
         Theme.Changed += UpdateThemeIcon;
         LiveList.ContextMenu.Closed += (_, _) => _menuOpen = false;
         UpdateThemeIcon();
@@ -54,10 +64,63 @@ public partial class MainWindow : Window
             (typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.3.0");
     }
 
+    private static bool Animations => SystemParameters.ClientAreaAnimation;
+
+    /// <summary>Moon/sun slider + the little planet: night shows the snowy side, day turns it to sakura.</summary>
     private void UpdateThemeIcon()
     {
-        // Sun = "switch to day" (shown at night), moon = "switch to night" (shown by day).
-        ThemeButton.Content = Theme.IsDark ? "" : "";
+        var dark = Theme.IsDark;
+        MoonIcon.Visibility = dark ? Visibility.Visible : Visibility.Collapsed;
+        SunIcon.Visibility = dark ? Visibility.Collapsed : Visibility.Visible;
+        Stars.Visibility = dark ? Visibility.Visible : Visibility.Collapsed;
+        ThemeButton.ToolTip = dark ? "Switch to day (sakura)" : "Switch to night (snow)";
+
+        var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 };
+        var knob = new DoubleAnimation(dark ? 0 : 38, Animations ? TimeSpan.FromMilliseconds(450) : TimeSpan.Zero) { EasingFunction = ease };
+        var spin = new DoubleAnimation(dark ? 0 : 180, Animations ? TimeSpan.FromMilliseconds(1300) : TimeSpan.Zero) { EasingFunction = ease };
+        KnobMove.BeginAnimation(TranslateTransform.XProperty, knob);
+        PlanetSpin.BeginAnimation(RotateTransform.AngleProperty, spin);
+    }
+
+    /// <summary>Asks the header for a new answer. It only retypes once the same answer
+    /// has shown for 3 ticks in a row, so it doesn't flicker between two busy apps.</summary>
+    private void SetHeadline(string text)
+    {
+        if (text == _headTarget) { _headPending = ""; return; }
+        if (text != _headPending) { _headPending = text; _headPendingTicks = 1; return; }
+        if (++_headPendingTicks >= 3) ShowHeadline(text);
+    }
+
+    /// <summary>Shows an answer right away (typed out letter by letter if Windows animations are on).</summary>
+    private void ShowHeadline(string text)
+    {
+        _headPending = "";
+        _headTarget = text;
+        if (!Animations)
+        {
+            _typeTimer.Stop();
+            _headShown = text.Length;
+            TypedRun.Text = text;
+            return;
+        }
+        _headShown = 0;
+        TypedRun.Text = "";
+        _typeTimer.Start();
+    }
+
+    private void TypeStep()
+    {
+        if (_headShown >= _headTarget.Length) { _typeTimer.Stop(); return; }
+        _headShown++;
+        TypedRun.Text = _headTarget.Substring(0, _headShown);
+    }
+
+    /// <summary>The header's answer: the active profile, or the app using the most right now.</summary>
+    private static string HeadlineFor(LiveSnapshot live)
+    {
+        if (live.Profile != null) return $"{live.ProfileName} mode is on";
+        var top = live.Apps.OrderByDescending(a => a.DownBps + a.UpBps).FirstOrDefault();
+        return top != null && top.DownBps + top.UpBps >= 50 * 1024 ? top.App : "nobody, all calm";
     }
 
     private void Theme_Click(object sender, RoutedEventArgs e) => Theme.Toggle();
@@ -314,6 +377,8 @@ public partial class MainWindow : Window
         if (!live.PerAppAvailable) sub.Add("per-app tracking OFF");
         SubStatus.Text = "· " + string.Join(" · ", sub);
 
+        if (_switching == null) SetHeadline(HeadlineFor(live));
+
         DownText.Text = Format.Speed(live.DownBps);
         UpText.Text = Format.Speed(live.UpBps);
 
@@ -449,6 +514,7 @@ public partial class MainWindow : Window
         _switching = id;
         ProfileStatus.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
         ProfileStatus.Text = id == "off" ? "Going back to Normal... lifting blocks" : $"Turning on {name}... setting up blocks";
+        ShowHeadline("hold on...");
         UpdateProfileButtons();
 
         var r = await App.Engine.SendAsync(Cmd.SetMode, "profile", id);
@@ -544,10 +610,8 @@ public partial class MainWindow : Window
         foreach (var b in new[] { NavLive, NavHistory, NavHours, NavDrops, NavProfiles, NavSettings, NavAbout })
         {
             var on = (string)b.Tag == view;
-            if (on) b.SetResourceReference(BackgroundProperty, "PanelHi");
-            else b.Background = Brushes.Transparent;
-            b.SetResourceReference(ForegroundProperty, on ? "Text" : "Muted");
-            b.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+            b.SetResourceReference(BackgroundProperty, on ? "Accent" : "Panel");
+            b.SetResourceReference(ForegroundProperty, on ? "AccentText" : "Text");
         }
     }
 

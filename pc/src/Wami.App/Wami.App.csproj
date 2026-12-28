@@ -10,7 +10,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Wami.App</RootNamespace>
     <AssemblyName>WAMI</AssemblyName>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationIcon>Assets\wami.ico</ApplicationIcon>
     <ServerGarbageCollection>false</ServerGarbageCollection>
@@ -26,6 +26,8 @@
   <ItemGroup>
     <Resource Include="Assets\wami.ico" />
     <Resource Include="Assets\wami-256.png" />
+    <!-- NekoLunarPopC fonts (SIL Open Font License 1.1, see Assets\Fonts\OFL.txt) -->
+    <Resource Include="Assets\Fonts\*.ttf" />
   </ItemGroup>
 
   <ItemGroup>
