@@ -46,3 +46,6 @@ jobs:
         with:
           files: dist/*.exe
           generate_release_notes: true
+                    # Anything before v1.0 is pre-beta: marked as a pre-release so it never shows as "Latest".
+          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
+          name: ${{ startsWith(github.ref_name, 'v0.') && format('WAMI {0} (pre-beta)', github.ref_name) || format('WAMI {0}', github.ref_name) }}
