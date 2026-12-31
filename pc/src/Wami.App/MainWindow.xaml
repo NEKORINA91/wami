@@ -87,9 +87,16 @@
             <Border Style="{StaticResource Card}" Padding="34,36,34,28" Width="420"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel>
-                    <Border Style="{StaticResource Sticker}" Margin="0,-51,0,14">
-                        <TextBlock Text="owner only" Style="{StaticResource StickerText}"/>
-                    </Border>
+                    <Grid Margin="0,-51,0,14">
+                        <Border Style="{StaticResource Sticker}" Margin="0">
+                            <TextBlock Text="owner only" Style="{StaticResource StickerText}"/>
+                        </Border>
+                        <Border Style="{StaticResource Sticker}" Background="{DynamicResource A4}" HorizontalAlignment="Right" Margin="0"
+                                ToolTip="WAMI is still being built. Things may change or break - tell me on GitHub if they do.">
+                            <Border.RenderTransform><RotateTransform Angle="2"/></Border.RenderTransform>
+                            <TextBlock Text="pre-beta" Style="{StaticResource StickerText}"/>
+                        </Border>
+                    </Grid>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
                         <Border Width="58" Height="58" CornerRadius="16" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource Ol}"
                                 BorderThickness="2.5" Margin="0,0,16,0" Effect="{DynamicResource HardShadow}" RenderTransformOrigin="0.5,0.5">
@@ -137,12 +144,20 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <Border Width="50" Height="50" CornerRadius="14" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource Ol}"
-                        BorderThickness="2.5" VerticalAlignment="Center" Effect="{DynamicResource HardShadow}" RenderTransformOrigin="0.5,0.5">
-                    <Border.RenderTransform><RotateTransform Angle="-4"/></Border.RenderTransform>
-                    <TextBlock Text="Wi" FontFamily="{StaticResource HeadFont}" FontSize="20" Foreground="{DynamicResource AccentText}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
+                <Grid VerticalAlignment="Center">
+                    <Border Width="50" Height="50" CornerRadius="14" Background="{DynamicResource Accent}" BorderBrush="{DynamicResource Ol}"
+                            BorderThickness="2.5" Effect="{DynamicResource HardShadow}" RenderTransformOrigin="0.5,0.5">
+                        <Border.RenderTransform><RotateTransform Angle="-4"/></Border.RenderTransform>
+                        <TextBlock Text="Wi" FontFamily="{StaticResource HeadFont}" FontSize="20" Foreground="{DynamicResource AccentText}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <Border Background="{DynamicResource A4}" BorderBrush="{DynamicResource Ol}" BorderThickness="2" CornerRadius="8"
+                            Padding="5,0" Margin="-8,0,-8,-12" HorizontalAlignment="Center" VerticalAlignment="Bottom" RenderTransformOrigin="0.5,0.5"
+                            ToolTip="WAMI is still being built. Things may change or break - tell me on GitHub if they do.">
+                        <Border.RenderTransform><RotateTransform Angle="4"/></Border.RenderTransform>
+                        <TextBlock Text="pre-beta" FontFamily="{StaticResource HeadFont}" FontSize="9" Foreground="{DynamicResource AccentText}"/>
+                    </Border>
+                </Grid>
                 <StackPanel Grid.Column="1" Margin="18,0,14,0" VerticalAlignment="Center">
                     <TextBlock FontFamily="{StaticResource HeadFont}" FontSize="21" TextTrimming="CharacterEllipsis">
                         <Run Text="Who ate my internet? "/><Run x:Name="TypedRun" Foreground="{DynamicResource HeadAccent}"/><Run Text="|" Foreground="{DynamicResource HeadAccent}"/>
@@ -196,6 +211,7 @@
                 <Button x:Name="NavHistory" Content="History" Tag="History" Style="{StaticResource Nav}" Click="Nav_Click"/>
                 <Button x:Name="NavHours" Content="Busy hours" Tag="Hours" Style="{StaticResource Nav}" Click="Nav_Click"/>
                 <Button x:Name="NavDrops" Content="Drops" Tag="Drops" Style="{StaticResource Nav}" Click="Nav_Click"/>
+                <Button x:Name="NavTools" Content="Tools" Tag="Tools" Style="{StaticResource Nav}" Click="Nav_Click"/>
                 <Button x:Name="NavProfiles" Content="Profiles" Tag="Profiles" Style="{StaticResource Nav}" Click="Nav_Click"/>
                 <Button x:Name="NavSettings" Content="Settings" Tag="Settings" Style="{StaticResource Nav}" Click="Nav_Click"/>
                 <Button x:Name="NavAbout" Content="About" Tag="About" Style="{StaticResource Nav}" Click="Nav_Click"/>
@@ -623,6 +639,258 @@
                     </Border>
                 </Grid>
             </Grid>
+
+            <!-- ===== TOOLS (one-click network tools) ===== -->
+            <ScrollViewer x:Name="ToolsView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,20,14,8" MaxWidth="1060" HorizontalAlignment="Left">
+
+                    <!-- Health + signal -->
+                    <UniformGrid Columns="2" Margin="0,0,0,34">
+                        <Border Style="{StaticResource Card}" Margin="0,0,16,0">
+                            <StackPanel>
+                                <Border Style="{StaticResource Sticker}">
+                                    <TextBlock Text="Network health" Style="{StaticResource StickerText}"/>
+                                </Border>
+                                <TextBlock x:Name="HealthHeadline" Text="Not checked yet" FontFamily="{StaticResource HeadFont}" FontSize="19" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="HealthAdvice" Style="{StaticResource MutedText}" Margin="0,4,0,10"
+                                           Text="Checks the Wi-Fi link to your phone, the internet, steadiness and website lookups - then tells you which part is the problem."/>
+                                <ItemsControl x:Name="HealthLines" Margin="0,0,0,10">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Background="{Binding Chip}" BorderBrush="{DynamicResource Ol}" BorderThickness="2" CornerRadius="8"
+                                                        Padding="7,0" Margin="0,0,10,0" MinWidth="46" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Word}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentText}" HorizontalAlignment="Center"/>
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Value}" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="HealthButton" Content="Check now" Style="{StaticResource Primary}" Click="CheckHealth_Click"/>
+                                    <TextBlock x:Name="HealthTime" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="4,0,0,8"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="8,0,6,0">
+                            <StackPanel>
+                                <Border Style="{StaticResource Sticker}" Background="{DynamicResource A3}">
+                                    <TextBlock Text="Signal check" Style="{StaticResource StickerText}"/>
+                                </Border>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="SignalBig" Text="-" FontFamily="{StaticResource HeadFont}" FontSize="40"/>
+                                    <TextBlock x:Name="SignalWord" FontFamily="{StaticResource HeadFont}" FontSize="16" VerticalAlignment="Bottom" Margin="12,0,0,8"/>
+                                </StackPanel>
+                                <Border x:Name="SignalTrack" Height="16" CornerRadius="8" BorderBrush="{DynamicResource Ol}" BorderThickness="2"
+                                        Background="{DynamicResource PanelHi}" Margin="0,4,0,8" HorizontalAlignment="Stretch">
+                                    <Border x:Name="SignalFill" HorizontalAlignment="Left" CornerRadius="6" Background="{DynamicResource Accent}" Width="0"/>
+                                </Border>
+                                <TextBlock x:Name="SignalDetails" Style="{StaticResource MutedText}"/>
+                                <TextBlock x:Name="WifiNote" Style="{StaticResource MutedText}" FontSize="12" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                <TextBlock Style="{StaticResource MutedText}" FontSize="12.5" Margin="0,10,0,8"
+                                           Text="This is the Wi-Fi between your laptop and the phone. Put the phone where you'd keep it, sit where you use the laptop, wait 5 seconds, then save the spot. (The phone's own 4G bars can only be read by the phone.)"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="SpotNameBox" MaxLength="24" Margin="0,0,10,8" KeyDown="SpotName_KeyDown"
+                                             ToolTip="Name this spot, e.g. Hall, My room, Window"/>
+                                    <Button Grid.Column="1" Content="Save this spot" Click="SaveSpot_Click"/>
+                                </Grid>
+                                <ItemsControl x:Name="SpotsList" Margin="0,6,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource PanelHi}" BorderBrush="{DynamicResource Ol}" BorderThickness="2"
+                                                    CornerRadius="12" Padding="10,6" Margin="0,0,6,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="Bold"/>
+                                                            <Border Background="{DynamicResource A4}" BorderBrush="{DynamicResource Ol}" BorderThickness="1.5" CornerRadius="6"
+                                                                    Padding="5,0" Margin="8,0,0,0" Visibility="{Binding BestVis}" RenderTransformOrigin="0.5,0.5">
+                                                                <Border.RenderTransform><RotateTransform Angle="-3"/></Border.RenderTransform>
+                                                                <TextBlock Text="best spot" FontFamily="{StaticResource HeadFont}" FontSize="10" Foreground="{DynamicResource AccentText}"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Detail}" Style="{StaticResource MutedText}" FontSize="12"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Signal}" FontFamily="{StaticResource HeadFont}" FontSize="18" VerticalAlignment="Center" Margin="10,0"/>
+                                                    <Button Grid.Column="2" Content="Remove" Style="{StaticResource Small}" Tag="{Binding Index}" Margin="0,0,4,4"
+                                                            VerticalAlignment="Center" Click="RemoveSpot_Click"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Quick fixes + connection details -->
+                    <UniformGrid Columns="2" Margin="0,0,0,34">
+                        <Border Style="{StaticResource Card}" Margin="0,0,16,0">
+                            <StackPanel>
+                                <Border Style="{StaticResource Sticker}" Background="{DynamicResource A4}">
+                                    <TextBlock Text="Quick fixes" Style="{StaticResource StickerText}"/>
+                                </Border>
+                                <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,12"
+                                           Text="One click - no typing commands into CMD. Try them in this order."/>
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="150"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition/>
+                                        <RowDefinition/>
+                                        <RowDefinition/>
+                                    </Grid.RowDefinitions>
+                                    <Button x:Name="FixDnsButton" Content="Flush DNS" Tag="flushDns" Style="{StaticResource Primary}" Click="Fix_Click"/>
+                                    <TextBlock Grid.Column="1" Style="{StaticResource MutedText}" FontSize="12.5" VerticalAlignment="Center" Margin="4,0,0,8"
+                                               Text="Websites won't open or open the wrong page. Safe, instant."/>
+                                    <Button x:Name="FixIpButton" Grid.Row="1" Content="Renew IP" Tag="renewIp" Click="Fix_Click"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource MutedText}" FontSize="12.5" VerticalAlignment="Center" Margin="4,0,0,8"
+                                               Text="Connected but no internet. Offline for a few seconds."/>
+                                    <Button x:Name="FixWifiButton" Grid.Row="2" Content="Restart Wi-Fi" Tag="restartAdapter" Style="{StaticResource Danger}" Click="Fix_Click"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource MutedText}" FontSize="12.5" VerticalAlignment="Center" Margin="4,0,0,8"
+                                               Text="Nothing else helped. Offline about 10 seconds, then reconnects."/>
+                                </Grid>
+                                <TextBlock x:Name="FixMsg" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="8,0,6,0">
+                            <StackPanel>
+                                <Border Style="{StaticResource Sticker}">
+                                    <TextBlock Text="Your connection" Style="{StaticResource StickerText}"/>
+                                </Border>
+                                <Grid x:Name="ConnGrid">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                        <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="Adapter" Style="{StaticResource Label}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ConnAdapter" FontWeight="Bold" Margin="0,3" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Row="1" Text="Network name" Style="{StaticResource Label}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="ConnSsid" Margin="0,3" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Row="2" Text="IPv4 address" Style="{StaticResource Label}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="ConnIp" Margin="0,3"/>
+                                    <TextBlock Grid.Row="3" Text="Subnet mask" Style="{StaticResource Label}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="ConnMask" Margin="0,3"/>
+                                    <TextBlock Grid.Row="4" Text="Gateway" Style="{StaticResource Label}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" x:Name="ConnGateway" Margin="0,3"/>
+                                    <TextBlock Grid.Row="5" Text="DNS servers" Style="{StaticResource Label}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="5" Grid.Column="1" x:Name="ConnDns" Margin="0,3" TextWrapping="Wrap"/>
+                                    <TextBlock Grid.Row="6" Text="IPv6" Style="{StaticResource Label}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="6" Grid.Column="1" x:Name="ConnIpv6" Margin="0,3" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Row="7" Text="MAC address" Style="{StaticResource Label}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="7" Grid.Column="1" x:Name="ConnMac" Margin="0,3"/>
+                                    <TextBlock Grid.Row="8" Text="Link speed" Style="{StaticResource Label}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="8" Grid.Column="1" x:Name="ConnSpeed" Margin="0,3"/>
+                                </Grid>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button x:Name="MaskButton" Content="Show addresses" Style="{StaticResource Small}" Click="MaskToggle_Click"
+                                            ToolTip="Addresses are hidden by default, so screenshots and streams don't show them"/>
+                                    <Button Content="Copy" Style="{StaticResource Small}" Click="CopyConn_Click" ToolTip="Copies what you see (hidden stays hidden)"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Ping + speed test -->
+                    <UniformGrid Columns="2" Margin="0,0,0,34">
+                        <Border Style="{StaticResource Card}" Margin="0,0,16,0">
+                            <StackPanel>
+                                <Border Style="{StaticResource Sticker}" Background="{DynamicResource A3}">
+                                    <TextBlock Text="Ping test" Style="{StaticResource StickerText}"/>
+                                </Border>
+                                <TextBlock Style="{StaticResource MutedText}" Margin="0,0,0,10" Text="10 pings to anything - like typing ping in CMD, but with the maths done."/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="PingHostBox" Text="1.1.1.1" MaxLength="253" Margin="0,0,10,8" KeyDown="PingHost_KeyDown"/>
+                                    <Button x:Name="PingButton" Grid.Column="1" Content="Ping" Style="{StaticResource Primary}" Click="Ping_Click"/>
+                                </Grid>
+                                <WrapPanel>
+                                    <Button Content="My phone" Tag="gateway" Style="{StaticResource Small}" Click="PingPreset_Click"/>
+                                    <Button Content="1.1.1.1" Tag="1.1.1.1" Style="{StaticResource Small}" Click="PingPreset_Click"/>
+                                    <Button Content="google.com" Tag="google.com" Style="{StaticResource Small}" Click="PingPreset_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="PingLive" Style="{StaticResource MutedText}" FontSize="12" Margin="0,6,0,0"/>
+                                <TextBlock x:Name="PingResultText" FontWeight="Bold" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="8,0,6,0">
+                            <StackPanel>
+                                <Border Style="{StaticResource Sticker}" Background="{DynamicResource Accent}">
+                                    <TextBlock Text="Speed test" Style="{StaticResource StickerText}"/>
+                                </Border>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button x:Name="SpeedSmallButton" Content="Small · ~10 MB" Tag="small" Style="{StaticResource Nav}" Click="SpeedSize_Click"/>
+                                    <Button x:Name="SpeedNormalButton" Content="Normal · ~50 MB" Tag="normal" Style="{StaticResource Nav}" Click="SpeedSize_Click"/>
+                                </WrapPanel>
+                                <UniformGrid Columns="2" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="Download" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SpeedDown" Text="-" Style="{StaticResource BigNumber}"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="Upload" Style="{StaticResource Label}"/>
+                                        <TextBlock x:Name="SpeedUp" Text="-" Style="{StaticResource BigNumber}"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <Border Height="14" CornerRadius="7" BorderBrush="{DynamicResource Ol}" BorderThickness="2" Background="{DynamicResource PanelHi}" Margin="0,0,0,8">
+                                    <Border x:Name="SpeedFill" HorizontalAlignment="Left" CornerRadius="5" Background="{DynamicResource Accent}" Width="0"/>
+                                </Border>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="SpeedButton" Content="Start" Style="{StaticResource Primary}" Click="Speed_Click"/>
+                                    <TextBlock x:Name="SpeedStatus" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="4,0,0,8"/>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource MutedText}" FontSize="12"
+                                           Text="Uses your data. Talks to Cloudflare's speed test (speed.cloudflare.com) only when you press Start."/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- Report -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,6,12">
+                        <StackPanel>
+                            <Border Style="{StaticResource Sticker}" Background="{DynamicResource A4}">
+                                <TextBlock Text="Network report" Style="{StaticResource StickerText}"/>
+                            </Border>
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,10"
+                                       Text="Saves a text file with your connection, the last health check, ping and speed results, saved spots, the last 7 days, drops and today's top apps - handy for showing someone (or your carrier) what's going on."/>
+                            <WrapPanel>
+                                <CheckBox x:Name="ReportHide" Content="Hide my IP and MAC addresses" IsChecked="True" Foreground="{DynamicResource Text}"
+                                          VerticalAlignment="Center" Margin="0,0,18,8"/>
+                                <Button Content="Save report..." Style="{StaticResource Primary}" Click="SaveReport_Click"/>
+                                <TextBlock x:Name="ReportMsg" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="4,0,0,8"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
 
             <!-- ===== SETTINGS ===== -->
             <ScrollViewer x:Name="SettingsView" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">

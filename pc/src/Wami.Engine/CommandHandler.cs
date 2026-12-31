@@ -13,11 +13,12 @@ public sealed class CommandHandler
     private readonly IHostApplicationLifetime _lifetime;
     private readonly ILogger<CommandHandler> _log;
     private readonly TrafficMonitor _monitor;
+    private readonly NetFixes _fixes;
 
     public CommandHandler(OwnerAuth auth, Store store, EngineState state, ModeController modes,
-                          IHostApplicationLifetime lifetime, ILogger<CommandHandler> log, TrafficMonitor monitor)
+                          IHostApplicationLifetime lifetime, ILogger<CommandHandler> log, TrafficMonitor monitor, NetFixes fixes)
     {
-        _auth = auth; _store = store; _state = state; _modes = modes; _lifetime = lifetime; _log = log; _monitor = monitor;
+        _auth = auth; _store = store; _state = state; _modes = modes; _lifetime = lifetime; _log = log; _monitor = monitor; _fixes = fixes;
     }
 
     /// <param name="client">The Windows account (SID) that sent the request - lockouts are per account.</param>
@@ -116,6 +117,12 @@ public sealed class CommandHandler
                     return Response.Fail("This app has no file path, so it can't be paused.");
                 return _modes.Pause(path, _state.PidsFor(path)) is { } e3 ? Response.Fail(e3) : Response.Success();
             }
+
+            case Cmd.NetFix:
+                return _fixes.Start(r.Arg("kind")) is { } e5 ? Response.Fail(e5) : Response.Success(_fixes.Status);
+
+            case Cmd.NetFixStatus:
+                return Response.Success(_fixes.Status);
 
             case Cmd.Unpause:
             {

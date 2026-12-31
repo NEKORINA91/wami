@@ -1,7 +1,7 @@
 WAMI PRIVACY POLICY
 ===================
 
-Effective: 28 November 2026 - applies to WAMI (Who Ate My Internet) v0.2 and later.
+Effective: 31 December 2026 - applies to WAMI (Who Ate My Internet) v0.7 and later.
 
 SHORT VERSION
 -------------
@@ -19,8 +19,11 @@ telemetry. Nothing it records is ever sent anywhere. Uninstalling it deletes eve
 - Settings: your allowed-apps lists for Stream/Call mode and other options.
 - Owner PIN: stored only as a salted, one-way hash (PBKDF2-SHA256). The PIN itself is
   never stored and can't be read back.
-- Your night/day look choice, for your Windows account only
+- Your night/day look choice and any signal spots you save on the Tools tab (a name you
+  type, like "Hall", with its Wi-Fi signal strength), for your Windows account only
   (registry: HKCU\Software\WAMI). Removed on uninstall.
+- Network reports are only made when you press "Save report", and saved where you
+  choose. IP and MAC addresses are hidden in them unless you untick that box.
 - A small log file (wami.log, max ~1 MB) with technical events such as "Stream mode
   blocked game.exe" or errors.
 
@@ -37,11 +40,18 @@ Windows administrators (and Windows itself) can open it. History older than the
 
 3. WHAT LEAVES YOUR PC
 ----------------------
-Only one thing: to check whether the internet really works, WAMI sends a tiny "ping"
-(about 150 bytes) every few seconds to 1.1.1.1 (Cloudflare) and, if that fails, to
-8.8.8.8 (Google). Like any ping, it reveals your public IP address to that service.
-It carries no data about you or your apps. You can make pings less frequent in
-Settings.
+Automatically, only one thing: to check whether the internet really works, WAMI sends
+a tiny "ping" (about 150 bytes) every few seconds to 1.1.1.1 (Cloudflare) and, if that
+fails, to 8.8.8.8 (Google). Like any ping, it reveals your public IP address to that
+service. It carries no data about you or your apps. You can make pings less frequent
+in Settings.
+
+Only when YOU press a button on the Tools tab:
+- Check now / Ping: a few pings to your phone/router, to 1.1.1.1 or to the address you
+  type, and one website-name lookup (one.one.one.one) through your normal DNS server.
+- Speed test: downloads and uploads test data (about 10 MB or 50 MB - you choose)
+  from Cloudflare's public speed test, speed.cloudflare.com. Cloudflare sees your public
+  IP address, like any website you visit. Nothing about you or your apps is sent.
 
 WAMI never uploads your history, never checks for updates on its own, and never
 contacts the developer.
@@ -51,8 +61,10 @@ contacts the developer.
 ----------------------
 WAMI's engine runs as a Windows service with administrator rights because it needs to:
 - read Windows' own per-app network counters (the same data Resource Monitor shows),
-- add and remove Windows Firewall rules (Stream mode, Call mode, Pause),
-- temporarily cap Windows Update download speed during Stream/Call mode.
+- add and remove Windows Firewall rules (profiles like Stream and Call, and Pause),
+- temporarily cap Windows Update download speed while a profile is on,
+- run the one-click fixes you press on the Tools tab (Flush DNS, Renew IP,
+  Restart Wi-Fi). They only touch the adapter your internet goes through.
 Every firewall rule and cap it adds is removed when the mode ends, when the PC
 restarts, by the Emergency Stop, and on uninstall.
 

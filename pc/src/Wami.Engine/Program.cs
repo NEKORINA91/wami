@@ -37,6 +37,7 @@ builder.Services.AddSingleton<TrafficMonitor>();
 builder.Services.AddSingleton<Prober>();
 builder.Services.AddSingleton<ModeController>();
 builder.Services.AddSingleton<EngineState>();
+builder.Services.AddSingleton<NetFixes>();
 builder.Services.AddSingleton<CommandHandler>();
 builder.Services.AddHostedService<Engine>();
 builder.Services.AddHostedService<PipeServer>();

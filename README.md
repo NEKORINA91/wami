@@ -23,8 +23,9 @@ It's built for a setup where a laptop runs on a phone hotspot with a capped mobi
 | **Pause an app** | Block one app by hand until you unpause it or restart |
 | **Owner lock** | The dashboard and every control need your owner PIN |
 | **Emergency stop** | One click turns WAMI fully off and removes every block |
+| **Tools tab** | One-click network health check (tells you if it's your Wi-Fi, the tower, or DNS), a **signal check** where you save spots like "Hall" and "My room" and compare them, **Flush DNS / Renew IP / Restart Wi-Fi** without typing into CMD, your IP, mask, gateway and DNS (hidden until you click Show), a ping test, a speed test, and a **network report** you can save |
 
-Light: the engine reads Windows' own network counters (no driver), and the dashboard only runs while it's open. Private: nothing ever leaves your PC (see [PRIVACY](PRIVACY.md)). Looks native: it follows your Windows light/dark setting.
+Light: the engine reads Windows' own network counters (no driver), and the dashboard only runs while it's open. Private: nothing about you ever leaves your PC (see [PRIVACY](PRIVACY.md)); the speed test only talks to Cloudflare when you press Start. Looks like Nekorina91's NekoLunarPopC style, with a snowy night and a sakura day look.
 
 ---
 
@@ -55,6 +56,9 @@ Click **Yes** when Windows asks for admin. It closes WAMI, stops and **disables*
 - **A game doesn't connect in Stream mode?** The Live tab shows **Blocked right now: game.exe [Allow]**. Click Allow and it works immediately.
 - **🔒 Lock** locks the dashboard. It needs your PIN to open again, like Win+L but just for WAMI. Modes keep running while it's locked.
 - **Busy hours** needs a day or two of history before it means anything.
+- **Tools → Signal check:** this measures the Wi-Fi between your laptop and the phone. Put the phone where you'd keep it, sit where you use the laptop, wait 5 seconds, then **Save this spot**. Try a few places and WAMI marks the best one. (The phone's own 4G bars can only be read on the phone.)
+- **Tools → Quick fixes:** try **Flush DNS** first (safe, instant), then **Renew IP**, then **Restart Wi-Fi** (you're offline about 10 seconds).
+- **VPNs are never blocked** by a profile (Cloudflare WARP, WireGuard, NordVPN, Proton VPN...). Blocking a VPN that's connected would cut your whole internet.
 
 ### Common reasons the hotspot feels slow
 - **Closing the lid doesn't always stop the laptop.** Many Windows 11 laptops use *Modern Standby*: they stay online while "asleep" and keep downloading updates, Steam, or OneDrive syncs. Check *Who used it* the next morning.
@@ -92,6 +96,8 @@ Read more: [Architecture](docs/ARCHITECTURE.md) · [Phone pairing & security](do
 - Blocking uses Windows Defender Firewall. If you use a third-party firewall, blocking won't work.
 - "Slower but not blocked" for normal apps is planned (it needs a packet-shaping driver). For now, apps that aren't allowed are **blocked**, and only Windows Update is **slowed**.
 - An app already streaming over QUIC/UDP can take a few seconds to stop after it's blocked.
+- On newer Windows 11, the Wi-Fi network *name* is only shown to apps when *Settings → Privacy & security → Location → Let desktop apps access your location* is on. Signal strength works either way.
+- The speed test measures the whole path to Cloudflare, so it shows what your hotspot + carrier give you right now, not a fixed "line speed".
 
 ## Responsible use & disclaimer
 - Only install and use WAMI on devices you own or are allowed to manage. It's built to manage **your** PC's internet. It's not a tool for watching other people.

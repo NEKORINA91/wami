@@ -99,6 +99,18 @@ public static class Firewall
         }
     }
 
+    /// <summary>True when both of this app's rules (in + out) are really in Windows Firewall.</summary>
+    public static bool HasRules(string exePath)
+    {
+        dynamic policy = Policy();
+        foreach (var dir in new[] { DirOut, DirIn })
+        {
+            if (FindRule(policy, RuleName(exePath, dir)) is not { } rule) return false;
+            Marshal.FinalReleaseComObject(rule);
+        }
+        return true;
+    }
+
     private static dynamic? FindRule(dynamic policy, string name)
     {
         try { return policy.Rules.Item(name); }

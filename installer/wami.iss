@@ -4,7 +4,7 @@
 ; push a tag like v0.2.0 and the "release" workflow attaches WAMI-Setup-0.2.0.exe to a GitHub Release.
 
 #ifndef AppVersion
-  #define AppVersion "0.6.0"
+  #define AppVersion "0.7.0"
 #endif
 #ifndef SelfContained
   #define SelfContained "true"
@@ -14,7 +14,7 @@
 AppId={{8F6D2C1E-3B7A-4E59-9C0D-5A1B2C3D4E5F}
 AppName=WAMI - Who Ate My Internet
 AppVersion={#AppVersion}
-AppVerName=WAMI {#AppVersion}
+AppVerName=WAMI {#AppVersion} (pre-beta)
 AppPublisher=NEKORINA91
 AppPublisherURL=https://github.com/NEKORINA91/wami
 AppSupportURL=https://github.com/NEKORINA91/wami/issues

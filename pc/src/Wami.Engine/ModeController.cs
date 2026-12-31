@@ -6,8 +6,9 @@ namespace Wami.Engine;
 /// Profiles (Stream, Call, Gaming, your own...) and per-app Pause.
 ///
 ///  - Apps on the active profile's allow list (OBS, Chrome, your games...) keep full speed.
-///  - Windows' own parts (anything in C:\Windows, Defender) are never blocked, because that
-///    can break Wi-Fi, DNS or sign-in. Instead Windows Update gets capped (slower, not stopped).
+///  - Windows' own parts (C:\Windows, Defender) and VPN apps (Cloudflare WARP, WireGuard...) are
+///    never blocked, because that can break Wi-Fi, DNS, sign-in - or, for a VPN that's on, the
+///    whole internet. Instead Windows Update gets capped (slower, not stopped).
 ///  - Any other app that uses the internet while the mode is on gets blocked until the mode
 ///    ends or the PC restarts.
 ///  - Pause: block one app by hand, until you unpause it or restart.
@@ -28,6 +29,40 @@ public sealed class ModeController
         Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
     private static readonly string OwnDir =
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..")).TrimEnd('\\') + "\\";
+
+    // Audit M-8: folders inside C:\Windows that normal users can write to. A program started from
+    // one of these is NOT treated as part of Windows (otherwise anything could hide there).
+    private static readonly string[] UserWritableWinDirs =
+    {
+        @"Temp\", @"Tasks\", @"tracing\", @"debug\", @"Registration\CRMLog\",
+        @"System32\Tasks\", @"System32\spool\", @"System32\com\dmp\", @"System32\Microsoft\Crypto\RSA\MachineKeys\",
+        @"SysWOW64\Tasks\", @"SysWOW64\com\dmp\",
+    };
+
+    // Exact Defender folders (before v0.6.2 any folder *called* "Windows Defender" counted).
+    private static readonly string[] DefenderDirs =
+    {
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Windows Defender") + "\\",
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Windows Defender Advanced Threat Protection") + "\\",
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Windows Defender", "Platform") + "\\",
+    };
+
+    // VPN apps: blocking one while it's connected cuts the whole internet, so they're never blocked.
+    private static readonly string[] VpnExeNames =
+    {
+        "warp-svc.exe", "Cloudflare WARP.exe", "wireguard.exe", "openvpn.exe", "openvpnserv.exe", "openvpn-gui.exe",
+        "tailscaled.exe", "tailscale-ipn.exe", "nordvpn-service.exe", "NordVPN.exe", "nordsec-threatprotection.exe",
+        "ProtonVPN.exe", "ProtonVPN.Service.exe", "ProtonVPN.WireGuardService.exe", "expressvpnd.exe", "ExpressVPN.exe",
+        "mullvad-daemon.exe", "Mullvad VPN.exe", "Surfshark.Service.exe", "Surfshark.exe", "WindscribeService.exe",
+        "Windscribe.exe", "pia-service.exe", "pia-client.exe", "zerotier-one_x64.exe", "hsscp.exe", "vpnagent.exe",
+        "vpnui.exe", "FortiClient.exe", "fortitray.exe", "PanGPS.exe", "PanGPA.exe", "TunnelBear.exe", "TunnelBear.Maintenance.exe",
+    };
+    private static readonly string[] VpnFolderHints =
+    {
+        @"\Cloudflare\Cloudflare WARP\", @"\WireGuard\", @"\OpenVPN\", @"\Tailscale\", @"\NordVPN\", @"\Proton\VPN\",
+        @"\ProtonVPN\", @"\ExpressVPN\", @"\Mullvad VPN\", @"\Surfshark\", @"\Windscribe\", @"\Private Internet Access\",
+        @"\ZeroTier\", @"\Cisco AnyConnect", @"\Cisco Secure Client\", @"\Fortinet\FortiClient\", @"\Palo Alto Networks\GlobalProtect\",
+    };
 
     /// <summary>The active profile, or null for Normal (nothing blocked by a profile).</summary>
     public Profile? Active { get; private set; }
@@ -110,6 +145,7 @@ public sealed class ModeController
 
     public string? Pause(string path, IReadOnlySet<int> pids)
     {
+        if (IsVpn(path)) return "That's a VPN - pausing it while it's connected would cut your whole internet.";
         if (IsProtected(path)) return "That's part of Windows - pausing it could cut your whole connection.";
         lock (_lock)
         {
@@ -174,6 +210,36 @@ public sealed class ModeController
         }
     }
 
+    /// <summary>
+    /// Every ~15 s: make sure each app WAMI says is blocked really has its firewall rules. If another
+    /// program (some VPNs and security tools reset the firewall) removed them, add them back; if that
+    /// fails, stop showing the app as blocked, so the "Blocked right now" strip never lies.
+    /// </summary>
+    public void Verify()
+    {
+        lock (_lock)
+        {
+            foreach (var path in _modeBlocked.Concat(_paused).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+            {
+                bool present;
+                try { present = Firewall.HasRules(path); }
+                catch (Exception ex) { _log.LogDebug(ex, "Rule check failed for {Path}", path); continue; }
+                if (present) continue;
+
+                _log.LogWarning("The block for {Path} was missing (another program may have changed the firewall) - adding it again", path);
+                SafeBlock(path);
+                bool back;
+                try { back = Firewall.HasRules(path); } catch { back = false; }
+                if (!back)
+                {
+                    _log.LogWarning("Could not keep {Path} blocked - no longer showing it as blocked", path);
+                    _modeBlocked.Remove(path);
+                    _paused.Remove(path);
+                }
+            }
+        }
+    }
+
     private bool IsAllowed(string path)
     {
         var list = Active?.Allow;
@@ -192,10 +258,29 @@ public sealed class ModeController
         return false;
     }
 
-    public static bool IsProtected(string path) =>
-        path.StartsWith(WinDir, StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith(OwnDir, StringComparison.OrdinalIgnoreCase)
-        || path.Contains(@"\Windows Defender\", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Never blocked: Windows' own parts, Defender, WAMI itself and VPN apps.</summary>
+    public static bool IsProtected(string path)
+    {
+        if (path.StartsWith(OwnDir, StringComparison.OrdinalIgnoreCase)) return true;
+        if (IsVpn(path)) return true;
+        foreach (var d in DefenderDirs)
+            if (path.StartsWith(d, StringComparison.OrdinalIgnoreCase)) return true;
+        if (!path.StartsWith(WinDir, StringComparison.OrdinalIgnoreCase)) return false;
+        var rest = path.Substring(WinDir.Length);
+        foreach (var w in UserWritableWinDirs)
+            if (rest.StartsWith(w, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    public static bool IsVpn(string path)
+    {
+        var file = Path.GetFileName(path);
+        foreach (var n in VpnExeNames)
+            if (string.Equals(file, n, StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (var h in VpnFolderHints)
+            if (path.Contains(h, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
 
     private void SafeBlock(string path)
     {

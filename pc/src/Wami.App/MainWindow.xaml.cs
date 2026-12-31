@@ -61,7 +61,8 @@ public partial class MainWindow : Window
         LiveList.ContextMenu.Closed += (_, _) => _menuOpen = false;
         UpdateThemeIcon();
         AboutVersion.Text = "Who Ate My Internet · version " +
-            (typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.3.0");
+            (typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.3.0") +
+            " · pre-beta: still being built, things may change or break";
     }
 
     private static bool Animations => SystemParameters.ClientAreaAnimation;
@@ -346,6 +347,7 @@ public partial class MainWindow : Window
             UpdateGraph(live);
             UpdateProfileButtons();
             if (_view == "Live" && !_menuOpen) UpdateLiveLists(live);
+            if (_view == "Tools") ToolsTick();
 
             if (DateTime.UtcNow - _lastSlowRefresh > TimeSpan.FromSeconds(30))
             {
@@ -481,7 +483,7 @@ public partial class MainWindow : Window
             .Select(p => new LiveRow { App = AppCatalog.FriendlyName(p), Path = p })
             .ToList();
 
-        PausedList.ItemsSource = live.Paused.Select(p => new LiveRow { App = System.IO.Path.GetFileName(p), Path = p }).ToList();
+        PausedList.ItemsSource = live.Paused.Select(p => new LiveRow { App = AppCatalog.FriendlyName(p), Path = p }).ToList();
         PausedTitle.Visibility = live.Paused.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -606,8 +608,9 @@ public partial class MainWindow : Window
         ProfilesView.Visibility = view == "Profiles" ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = view == "Settings" ? Visibility.Visible : Visibility.Collapsed;
         AboutView.Visibility = view == "About" ? Visibility.Visible : Visibility.Collapsed;
+        ToolsView.Visibility = view == "Tools" ? Visibility.Visible : Visibility.Collapsed;
 
-        foreach (var b in new[] { NavLive, NavHistory, NavHours, NavDrops, NavProfiles, NavSettings, NavAbout })
+        foreach (var b in new[] { NavLive, NavHistory, NavHours, NavDrops, NavTools, NavProfiles, NavSettings, NavAbout })
         {
             var on = (string)b.Tag == view;
             b.SetResourceReference(BackgroundProperty, on ? "Accent" : "Panel");
@@ -625,6 +628,7 @@ public partial class MainWindow : Window
             case "Drops": await LoadDropsAsync(); break;
             case "Profiles": await LoadSettingsAsync(); break;
             case "Settings": await LoadSettingsAsync(); break;
+            case "Tools": await RefreshToolsAsync(); break;
         }
     }
 

@@ -186,17 +186,26 @@ public static class AppCatalog
         catch { return null; }
     }
 
+    // Names app frameworks put in their files instead of the app's own name (e.g. GitHub Desktop says "Electron").
+    private static readonly HashSet<string> GenericNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Electron", "Chromium", "CefSharp.BrowserSubprocess", "Node.js", "node", "nw.js", "NW.js", "Java(TM) Platform SE binary",
+        "OpenJDK Platform binary", "Qt", "Unity", "UnityPlayer", "Microsoft Edge WebView2", "msedgewebview2", "Application",
+    };
+
     public static string FriendlyName(string exePath)
     {
         try
         {
             var info = FileVersionInfo.GetVersionInfo(exePath);
-            var name = !string.IsNullOrWhiteSpace(info.FileDescription) ? info.FileDescription
-                     : !string.IsNullOrWhiteSpace(info.ProductName) ? info.ProductName
-                     : null;
-            if (name != null) return name.Trim();
+            foreach (var candidate in new[] { info.FileDescription, info.ProductName })
+            {
+                var name = candidate?.Trim();
+                if (!string.IsNullOrEmpty(name) && !GenericNames.Contains(name)) return name;
+            }
         }
         catch { }
+        // e.g. "GitHubDesktop.exe" -> "GitHubDesktop"
         return Path.GetFileNameWithoutExtension(exePath);
     }
 

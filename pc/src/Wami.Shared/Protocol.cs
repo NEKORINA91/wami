@@ -41,6 +41,25 @@ public static class Cmd
     public const string Pause = "pause";         // args: path - block one app until unpaused or PC restart
     public const string Unpause = "unpause";     // args: path
     public const string Shutdown = "shutdown";   // quit WAMI completely: lift all blocks, stop the engine until it's started again
+    public const string NetFix = "netFix";       // args: kind (NetFix.*) - starts a one-click fix in the background
+    public const string NetFixStatus = "netFixStatus"; // -> NetFixStatus (poll until Done)
+}
+
+/// <summary>One-click fixes on the Tools tab (run by the engine, which has admin rights).</summary>
+public static class NetFix
+{
+    public const string FlushDns = "flushDns";             // ipconfig /flushdns
+    public const string RenewIp = "renewIp";               // ipconfig /release + /renew (internet adapter only)
+    public const string RestartAdapter = "restartAdapter"; // switch the internet adapter off and on
+}
+
+public sealed class NetFixStatus
+{
+    public string? Kind { get; set; }
+    public bool Done { get; set; }
+    public bool Ok { get; set; }
+    public string Message { get; set; } = "";
+    public long Utc { get; set; }
 }
 
 public sealed class Request

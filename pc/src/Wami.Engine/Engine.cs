@@ -41,6 +41,7 @@ public sealed class Engine : BackgroundService
     private readonly Dictionary<string, (long Down, long Up)> _minute = new();
     private long _currentMinute = NowMinute();
     private DateTime _lastPrune = DateTime.MinValue;
+    private long _ticks;
 
     public Engine(Store store, TrafficMonitor monitor, ProcessNames names, Prober prober,
                   ModeController modes, EngineState state, ILogger<Engine> log)
@@ -125,6 +126,7 @@ public sealed class Engine : BackgroundService
         var samples = apps.Select(kv => new ModeController.SampleApp(kv.Key, kv.Value.Name, kv.Value.Path,
             kv.Value.Down, kv.Value.Up, kv.Value.Pids)).ToList();
         _modes.OnSample(samples);
+        if (++_ticks % 15 == 0) _modes.Verify(); // the "Blocked right now" strip must match the real rules
 
         // 4. publish live snapshot
         var (modeBlocked, paused, wuSlowed) = _modes.Snapshot();
