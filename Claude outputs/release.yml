@@ -1,0 +1,68 @@
+name: release
+
+# Push a tag like v0.8.0 -> builds WAMI-Setup-0.8.0.exe and attaches it to a GitHub Release,
+# together with SHA256SUMS.txt so anyone can check the download wasn't changed.
+# Tags before v1.0 (v0.x) are marked "pre-release" and titled "(pre-beta)" automatically.
+# You can also run it by hand from the Actions tab (the installer is then a downloadable artifact).
+#
+# Audit L-7: every action is pinned to an exact commit (the long code), not a tag that could be
+# moved later. The comment after each one says which version that is.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $found = Get-ChildItem "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Directory -Filter 'Inno Setup*' -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path (Join-Path $_.FullName 'ISCC.exe') }
+          if (-not $found) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build installer (self-contained, works on any Windows 10/11 PC)
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0' }
+          ./installer/build-installer.ps1 -SelfContained -Version $v
+
+      - name: SHA-256 checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem dist -Filter *.exe | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: WAMI-Setup
+          path: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
+
+      - name: Attach to GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          files: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+          # Anything before v1.0 is pre-beta: marked as a pre-release so it never shows as "Latest".
+          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
+          name: ${{ startsWith(github.ref_name, 'v0.') && format('WAMI {0} (pre-beta)', github.ref_name) || format('WAMI {0}', github.ref_name) }}

@@ -40,12 +40,12 @@ public sealed class CommandHandler
                 return Unlock(r.Arg("pin"), client);
         }
 
-        if (!_auth.Check(r.Token)) return Response.Fail("locked");
+        if (!_auth.Check(r.Token, client)) return Response.Fail("locked");
 
         switch (r.Cmd)
         {
             case Cmd.Lock:
-                _auth.Lock(r.Token);
+                _auth.Lock(r.Token, client);
                 return Response.Success();
 
             case Cmd.ChangePin:

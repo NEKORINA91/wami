@@ -4,7 +4,7 @@
 ; push a tag like v0.2.0 and the "release" workflow attaches WAMI-Setup-0.2.0.exe to a GitHub Release.
 
 #ifndef AppVersion
-  #define AppVersion "0.7.0"
+  #define AppVersion "0.8.0"
 #endif
 #ifndef SelfContained
   #define SelfContained "true"
@@ -30,7 +30,8 @@ OutputBaseFilename=WAMI-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-LicenseFile=..\LICENSE
+; Terms of use + the MIT License, with "I accept" (TERMS.md ends with the full MIT text)
+LicenseFile=..\TERMS.md
 InfoBeforeFile=..\PRIVACY.md
 UninstallDisplayName=WAMI - Who Ate My Internet
 UninstallDisplayIcon={app}\App\WAMI.exe
@@ -53,6 +54,10 @@ Source: "..\pc\scripts\panic.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "cleanup.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\PRIVACY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\TERMS.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\PERMISSIONS.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\RECOVERY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\WAMI"; Filename: "{app}\App\WAMI.exe"

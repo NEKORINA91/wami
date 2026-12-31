@@ -3,12 +3,17 @@ using System.Text;
 
 namespace Wami.Engine;
 
-/// <summary>Turns a process ID into "chrome.exe" + full path, with a short cache.</summary>
+/// <summary>
+/// Turns a process ID into "chrome.exe" + full path, with a short cache.
+/// Audit L-6: Windows reuses process IDs. Each cache entry also remembers when that process
+/// started, so if the ID now belongs to a different (newer) program, the cache is ignored -
+/// WAMI never blocks or names the wrong app because of a recycled ID.
+/// </summary>
 public sealed class ProcessNames
 {
     public readonly record struct Info(string Name, string? Path);
 
-    private readonly Dictionary<int, (Info Info, DateTime At)> _cache = new();
+    private readonly Dictionary<int, (Info Info, DateTime At, long Started)> _cache = new();
     private static readonly TimeSpan Ttl = TimeSpan.FromSeconds(30);
 
     public Info Resolve(int pid)
@@ -17,7 +22,8 @@ public sealed class ProcessNames
         if (pid == 4) return new Info("System (Windows kernel)", null);
 
         var now = DateTime.UtcNow;
-        if (_cache.TryGetValue(pid, out var hit) && now - hit.At < Ttl) return hit.Info;
+        var started = StartTime(pid);
+        if (_cache.TryGetValue(pid, out var hit) && now - hit.At < Ttl && hit.Started == started) return hit.Info;
 
         var path = ImagePath(pid);
         Info info;
@@ -33,7 +39,7 @@ public sealed class ProcessNames
             info = new Info($"process {pid}", null);
         }
 
-        _cache[pid] = (info, now);
+        _cache[pid] = (info, now, started);
         if (_cache.Count > 2000) Trim(now);
         return info;
     }
@@ -51,6 +57,18 @@ public sealed class ProcessNames
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr h);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetProcessTimes(IntPtr h, out long creation, out long exit, out long kernel, out long user);
+
+    /// <summary>When the process started (FILETIME), or 0 if Windows won't say.</summary>
+    private static long StartTime(int pid)
+    {
+        var h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (h == IntPtr.Zero) return 0;
+        try { return GetProcessTimes(h, out var c, out _, out _, out _) ? c : 0; }
+        finally { CloseHandle(h); }
+    }
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool QueryFullProcessImageNameW(IntPtr h, uint flags, StringBuilder buf, ref uint size);

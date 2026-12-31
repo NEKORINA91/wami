@@ -4,7 +4,7 @@
 
 It's built for a setup where a laptop runs on a phone hotspot with a capped mobile data plan. Every byte counts there, and "full bars" doesn't mean the internet works.
 
-> Status: **v0.3 — Windows app** (new night/day look, custom profiles). The Android phone agent and PC ↔ phone pairing come next (see [ROADMAP](docs/ROADMAP.md)).
+> Status: **v0.8 pre-beta — Windows app** (NekoLunarPopC look, profiles, Tools tab). v1.0 is next, then the Android phone agent (see [ROADMAP](docs/ROADMAP.md) and [CHANGELOG](CHANGELOG.md)).
 
 ---
 
@@ -19,7 +19,7 @@ It's built for a setup where a laptop runs on a phone hotspot with a capped mobi
 | **Drop detector** | Logs every time the internet *really* stops, how long it lasted, and **where it broke**: the tower/carrier side, or the Wi-Fi link to your hotspot |
 | **Profiles** | Stream, Call and Gaming come ready-made, and you can make your own (e.g. "Office"). Switch one on: its apps keep full speed, Windows Update gets slowed down, and any other app that tries to use the internet is blocked until you switch back or restart. |
 | **App picker** | Pick apps and games from a list (Start menu, running apps, Steam, Epic) instead of typing exe names. For games, WAMI allows the whole game folder so the launcher *and* the game both work. |
-| **"Blocked right now"** | If something stops working in a mode, it shows up with an **Allow** button |
+| **"Blocked right now"** | If something stops working while a profile is on, it shows up with an **Allow** button |
 | **Pause an app** | Block one app by hand until you unpause it or restart |
 | **Owner lock** | The dashboard and every control need your owner PIN |
 | **Emergency stop** | One click turns WAMI fully off and removes every block |
@@ -33,7 +33,9 @@ Light: the engine reads Windows' own network counters (no driver), and the dashb
 
 1. Go to **[Releases](../../releases)** and download the latest `WAMI-Setup-x.y.z.exe`.
 2. Run it. Windows may show **"Windows protected your PC"** because the app isn't code-signed (signing certificates cost money). Click **More info → Run anyway**.
-3. WAMI opens. **Create your owner PIN.** Done.
+3. Accept the **Terms of use** (short and plain: [TERMS](TERMS.md)), finish, and WAMI opens. **Create your owner PIN** (6+ characters). Done.
+
+**Check your download (optional):** each release has `SHA256SUMS.txt`. In PowerShell run `Get-FileHash .\WAMI-Setup-x.y.z.exe` and compare the code with the one in that file.
 
 **Uninstall:** Windows **Settings → Apps → Installed apps → WAMI → Uninstall**. It stops and removes the service, removes every firewall rule and Windows Update cap it made, and deletes all its data (history, settings, PIN, log). Nothing of WAMI is left behind.
 
@@ -43,7 +45,7 @@ If anything acts weird (an app can't connect, the internet seems blocked), use a
 - **tray icon → Emergency stop**
 - in the repo: double-click **`pc\scripts\PANIC.cmd`**
 
-Click **Yes** when Windows asks for admin. It closes WAMI, stops and **disables** the engine (so it stays off after restarts), and removes every block and Windows Update cap. It doesn't need the engine or your PIN, so it works even if WAMI is broken. Run the installer again to turn WAMI back on.
+Click **Yes** when Windows asks for admin. It closes WAMI, stops and **disables** the engine (so it stays off after restarts), and removes every block and Windows Update cap. It doesn't need the engine or your PIN, so it works even if WAMI is broken. To turn WAMI back on, open WAMI and click **Turn WAMI back on**. More help: [RECOVERY](RECOVERY.md).
 
 ---
 
@@ -53,7 +55,7 @@ Click **Yes** when Windows asks for admin. It closes WAMI, stops and **disables*
 - **Quit vs Emergency stop:** *Quit* (needs your PIN) is the normal off switch. It lifts every block and WAMI stops; just open WAMI and type your PIN to start it again. *Emergency stop* is only for when WAMI itself misbehaves.
 - **Night / day:** the sun/moon button switches between snowy night and sakura day. Until you pick one, it follows Windows.
 - **Profiles → pick a profile → + Add apps or games…**: pick from the list. Can't find a game? Start it first, and it appears under *Running*. You can also browse for an .exe or a folder.
-- **A game doesn't connect in Stream mode?** The Live tab shows **Blocked right now: game.exe [Allow]**. Click Allow and it works immediately.
+- **A game doesn't connect while Stream is on?** The Live tab shows **Blocked right now: game.exe [Allow]**. Click Allow and it works immediately.
 - **🔒 Lock** locks the dashboard. It needs your PIN to open again, like Win+L but just for WAMI. Modes keep running while it's locked.
 - **Busy hours** needs a day or two of history before it means anything.
 - **Tools → Signal check:** this measures the Wi-Fi between your laptop and the phone. Put the phone where you'd keep it, sit where you use the laptop, wait 5 seconds, then **Save this spot**. Try a few places and WAMI marks the best one. (The phone's own 4G bars can only be read on the phone.)
@@ -62,7 +64,7 @@ Click **Yes** when Windows asks for admin. It closes WAMI, stops and **disables*
 
 ### Common reasons the hotspot feels slow
 - **Closing the lid doesn't always stop the laptop.** Many Windows 11 laptops use *Modern Standby*: they stay online while "asleep" and keep downloading updates, Steam, or OneDrive syncs. Check *Who used it* the next morning.
-- **Windows shares updates with other PCs** (Delivery Optimization). Stream/Call mode turns that off while a mode is on.
+- **Windows shares updates with other PCs** (Delivery Optimization). Any profile turns that off while it's on.
 - **Set the hotspot as metered:** Settings → Network & internet → Wi-Fi → your hotspot → *Metered connection* ON.
 - **Full bars ≠ working internet.** If *Drops* says "Carrier / tower" again and again at the same hours, the tower is busy. It's not your apps.
 
@@ -101,9 +103,13 @@ Read more: [Architecture](docs/ARCHITECTURE.md) · [Phone pairing & security](do
 
 ## Responsible use & disclaimer
 - Only install and use WAMI on devices you own or are allowed to manage. It's built to manage **your** PC's internet. It's not a tool for watching other people.
-- WAMI changes Windows Firewall rules and Windows Update settings while a mode is on. It always undoes them, and the Emergency Stop and uninstaller undo them too. Still, you use it at your own risk.
+- WAMI counts programs from **every Windows account** on the PC (names and amounts only, never websites or content). If other people use the same PC, tell them WAMI is installed.
+- WAMI changes Windows Firewall rules and Windows Update settings while a profile is on. It always undoes them, and the Emergency Stop and uninstaller undo them too. Still, you use it at your own risk.
 - WAMI is provided **"as is", without warranty of any kind**, under the [MIT License](LICENSE). The authors aren't liable for any damage, data loss, data charges or downtime from using it.
 - WAMI is an independent hobby project. It isn't affiliated with Microsoft, your mobile carrier, or any app it detects, and all product names belong to their owners.
 
+## Docs
+[TERMS](TERMS.md) · [PRIVACY](PRIVACY.md) · [PERMISSIONS](PERMISSIONS.md) (what WAMI is allowed to do and why) · [SECURITY](SECURITY.md) · [RECOVERY](RECOVERY.md) (if something goes wrong) · [CHANGELOG](CHANGELOG.md) · [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md) · [ARCHITECTURE](docs/ARCHITECTURE.md)
+
 ## License
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Fonts: SIL Open Font License (see [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES.md)).

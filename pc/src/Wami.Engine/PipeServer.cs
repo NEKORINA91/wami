@@ -20,7 +20,12 @@ namespace Wami.Engine;
 /// </summary>
 public sealed class PipeServer : BackgroundService
 {
-    private const int MaxLine = 256 * 1024;
+    // Audit L-1: a request line may be at most 64 KB. The line is checked WHILE it's read,
+    // so a program sending endless text without a line break can't fill up memory.
+    private const int MaxLine = 64 * 1024;
+    // Audit L-2: a connection that sends nothing for 10 minutes is closed (the dashboard
+    // reconnects by itself), so idle or stuck clients can't hold the 8 pipe slots forever.
+    private static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(10);
     private int _live; // pipe instances WAMI currently holds (listening or connected)
     private readonly CommandHandler _handler;
     private readonly ILogger<PipeServer> _log;
@@ -103,16 +108,21 @@ public sealed class PipeServer : BackgroundService
     private async Task ServeCore(NamedPipeServerStream pipe, CancellationToken ct)
     {
         await using var _ = pipe;
-        using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 4096, leaveOpen: true);
+        var reader = new LineReader(pipe, MaxLine);
         await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true };
         string? client = null;
         try
         {
             while (!ct.IsCancellationRequested && pipe.IsConnected)
             {
-                var line = await reader.ReadLineAsync(ct);
-                if (line == null) break;
-                if (line.Length > MaxLine) break;
+                string? line;
+                using (var idle = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    idle.CancelAfter(IdleTimeout);
+                    try { line = await reader.ReadLineAsync(idle.Token); }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested) { break; } // idle too long
+                }
+                if (line == null) break; // client left, or the line was too long
 
                 // Which Windows account is this? (Windows only allows asking after the first read.)
                 client ??= ClientAccount(pipe);
@@ -126,8 +136,9 @@ public sealed class PipeServer : BackgroundService
                 catch (JsonException) { resp = Response.Fail("bad json"); }
                 catch (Exception ex)
                 {
+                    // Audit L-9: details go to wami.log only; the caller just learns that it failed.
                     _log.LogError(ex, "Command failed");
-                    resp = Response.Fail("engine error: " + ex.Message);
+                    resp = Response.Fail("Something went wrong in WAMI's engine (details are in wami.log).");
                 }
 
                 await writer.WriteLineAsync(JsonSerializer.Serialize(resp, Pipe.Json));
@@ -135,6 +146,44 @@ public sealed class PipeServer : BackgroundService
         }
         catch (IOException) { /* client went away */ }
         catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// Reads UTF-8 lines from the pipe with a hard size limit. Returns null when the client
+    /// disconnects or a line goes over the limit (the connection is then closed).
+    /// </summary>
+    private sealed class LineReader
+    {
+        private readonly Stream _s;
+        private readonly int _max;
+        private readonly byte[] _buf = new byte[4096];
+        private int _pos, _len;
+
+        public LineReader(Stream s, int max) { _s = s; _max = max; }
+
+        public async Task<string?> ReadLineAsync(CancellationToken ct)
+        {
+            using var line = new MemoryStream();
+            while (true)
+            {
+                if (_pos == _len)
+                {
+                    _len = await _s.ReadAsync(_buf.AsMemory(0, _buf.Length), ct);
+                    _pos = 0;
+                    if (_len == 0) return null;
+                }
+                var nl = Array.IndexOf(_buf, (byte)'\n', _pos, _len - _pos);
+                var end = nl < 0 ? _len : nl;
+                if (line.Length + (end - _pos) > _max) return null;
+                line.Write(_buf, _pos, end - _pos);
+                _pos = nl < 0 ? _len : nl + 1;
+                if (nl >= 0)
+                {
+                    var text = Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length);
+                    return text.EndsWith('\r') ? text[..^1] : text;
+                }
+            }
+        }
     }
 
     /// <summary>

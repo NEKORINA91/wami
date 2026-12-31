@@ -12,7 +12,8 @@ namespace Wami.Engine;
 ///    can't lock the owner out. After 5 wrong tries that account must wait 1 minute, then 2, 4, 8...
 ///    up to 24 hours. The count is saved to disk, so restarting WAMI doesn't reset it.
 ///  - New and changed PINs must be 6+ characters; changing the PIN needs the current PIN (M-2).
-///  - An unlock gives the app a random session token that expires after 30 idle minutes.
+///  - An unlock gives the app a random session token that expires after 30 idle minutes. The token
+///    only works for the Windows account that unlocked (audit L-3): copied to another account, it's useless.
 ///  - Forgot it? An *administrator* can reset it (see README).
 /// </summary>
 public sealed class OwnerAuth
@@ -33,7 +34,7 @@ public sealed class OwnerAuth
 
     private readonly Store _store;
     private readonly object _lock = new();
-    private readonly Dictionary<string, DateTime> _sessions = new();
+    private readonly Dictionary<string, (DateTime Seen, string Client)> _sessions = new();
     private readonly Dictionary<string, FailState> _fails;
 
     public OwnerAuth(Store store)
@@ -82,7 +83,7 @@ public sealed class OwnerAuth
         {
             if (CheckPinLocked(pin, client) is { } err) return (null, false, err);
             var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            _sessions[token] = DateTime.UtcNow;
+            _sessions[token] = (DateTime.UtcNow, client);
             return (token, pin!.Length < MinPinLength, null);
         }
     }
@@ -122,25 +123,26 @@ public sealed class OwnerAuth
     private static string Wait(TimeSpan t) =>
         t.TotalHours >= 1 ? $"{Math.Ceiling(t.TotalHours)} h" : $"{Math.Max(1, Math.Ceiling(t.TotalMinutes))} min";
 
-    public bool Check(string? token)
+    public bool Check(string? token, string client)
     {
         if (string.IsNullOrEmpty(token)) return false;
         lock (_lock)
         {
             var now = DateTime.UtcNow;
-            foreach (var t in _sessions.Where(kv => now - kv.Value > SessionIdle).Select(kv => kv.Key).ToList())
+            foreach (var t in _sessions.Where(kv => now - kv.Value.Seen > SessionIdle).Select(kv => kv.Key).ToList())
                 _sessions.Remove(t);
 
-            if (!_sessions.ContainsKey(token)) return false;
-            _sessions[token] = now;
+            if (!_sessions.TryGetValue(token, out var s) || s.Client != client) return false;
+            _sessions[token] = (now, s.Client);
             return true;
         }
     }
 
-    public void Lock(string? token)
+    public void Lock(string? token, string client)
     {
         if (token == null) return;
-        lock (_lock) _sessions.Remove(token);
+        lock (_lock)
+            if (_sessions.TryGetValue(token, out var s) && s.Client == client) _sessions.Remove(token);
     }
 
     private Dictionary<string, FailState> LoadFails()

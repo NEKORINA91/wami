@@ -30,6 +30,25 @@ public sealed class WindowsUpdateThrottle
     private readonly Store _store;
     private readonly ILogger _log;
 
+    /// <summary>
+    /// Audit L-4: the backup keeps each old value exactly as it was (its type and data), not just
+    /// whole numbers, so restoring never changes or drops a setting WAMI didn't make.
+    /// Audit L-5: it also remembers whether the policy key existed; if WAMI created it, WAMI
+    /// deletes it again once it's empty, leaving no trace.
+    /// </summary>
+    private sealed class Backup
+    {
+        public bool KeyExisted { get; set; } = true;
+        public Dictionary<string, SavedValue?> Values { get; set; } = new();
+    }
+
+    private sealed class SavedValue
+    {
+        public RegistryValueKind Kind { get; set; }
+        public long? Number { get; set; }
+        public string? Text { get; set; }
+    }
+
     public bool Active => _store.Get(BackupKey) != null;
 
     public WindowsUpdateThrottle(Store store, ILogger log)
@@ -43,13 +62,22 @@ public sealed class WindowsUpdateThrottle
         if (capKBps <= 0 || Active) return;
         try
         {
+            bool existed;
+            using (var probe = Registry.LocalMachine.OpenSubKey(KeyPath)) existed = probe != null;
             using var key = Registry.LocalMachine.CreateSubKey(KeyPath, writable: true);
-            var backup = Values.ToDictionary(v => v, v => key.GetValue(v) is int i ? (int?)i : null);
+            var backup = new Backup { KeyExisted = existed };
+            foreach (var v in Values) backup.Values[v] = Save(key, v);
             _store.Set(BackupKey, JsonSerializer.Serialize(backup));
 
-            key.SetValue("DOMaxBackgroundDownloadBandwidth", capKBps, RegistryValueKind.DWord);
-            key.SetValue("DOMaxForegroundDownloadBandwidth", Math.Max(capKBps * 4, capKBps), RegistryValueKind.DWord);
-            key.SetValue("DODownloadMode", 0, RegistryValueKind.DWord);
+            // A value of an unusual type is left alone (WAMI couldn't put it back exactly).
+            void Set(string name, int value)
+            {
+                if (backup.Values.TryGetValue(name, out var old) && old is { Kind: RegistryValueKind.Unknown }) return;
+                key.SetValue(name, value, RegistryValueKind.DWord);
+            }
+            Set("DOMaxBackgroundDownloadBandwidth", capKBps);
+            Set("DOMaxForegroundDownloadBandwidth", Math.Max(capKBps * 4, capKBps));
+            Set("DODownloadMode", 0);
             try { File.WriteAllText(Flag, "WAMI capped Windows Update. Removed when the cap is lifted."); } catch { }
             RestartDeliveryOptimization();
             _log.LogInformation("Windows Update capped at {Cap} KB/s", capKBps);
@@ -69,13 +97,16 @@ public sealed class WindowsUpdateThrottle
         }
         try
         {
-            var backup = JsonSerializer.Deserialize<Dictionary<string, int?>>(json) ?? new();
-            using var key = Registry.LocalMachine.CreateSubKey(KeyPath, writable: true);
-            foreach (var v in Values)
+            var backup = ReadBackup(json);
+            using (var key = Registry.LocalMachine.CreateSubKey(KeyPath, writable: true))
             {
-                if (backup.TryGetValue(v, out var old) && old is int i) key.SetValue(v, i, RegistryValueKind.DWord);
-                else key.DeleteValue(v, throwOnMissingValue: false);
+                foreach (var v in Values)
+                {
+                    if (backup.Values.TryGetValue(v, out var old) && old != null) Put(key, v, old);
+                    else key.DeleteValue(v, throwOnMissingValue: false);
+                }
             }
+            if (!backup.KeyExisted) DeleteKeyIfEmpty();
             RestartDeliveryOptimization();
             _log.LogInformation("Windows Update limits restored");
         }
@@ -92,13 +123,69 @@ public sealed class WindowsUpdateThrottle
     {
         try
         {
-            using var key = Registry.LocalMachine.OpenSubKey(KeyPath, writable: true);
-            if (key != null)
-                foreach (var v in Values) key.DeleteValue(v, throwOnMissingValue: false);
+            using (var key = Registry.LocalMachine.OpenSubKey(KeyPath, writable: true))
+                if (key != null)
+                    foreach (var v in Values) key.DeleteValue(v, throwOnMissingValue: false);
+            DeleteKeyIfEmpty();
             RestartDeliveryOptimization();
         }
         catch { }
         try { File.Delete(Flag); } catch { }
+    }
+
+    /// <summary>Deletes the Delivery Optimization policy key only if nothing at all is left in it.</summary>
+    private static void DeleteKeyIfEmpty()
+    {
+        try
+        {
+            using (var key = Registry.LocalMachine.OpenSubKey(KeyPath))
+                if (key == null || key.ValueCount > 0 || key.SubKeyCount > 0) return;
+            Registry.LocalMachine.DeleteSubKey(KeyPath, throwOnMissingSubKey: false);
+        }
+        catch { }
+    }
+
+    private static SavedValue? Save(RegistryKey key, string name)
+    {
+        var data = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if (data == null) return null;
+        var kind = key.GetValueKind(name);
+        return kind switch
+        {
+            RegistryValueKind.DWord => new SavedValue { Kind = kind, Number = (int)data },
+            RegistryValueKind.QWord => new SavedValue { Kind = kind, Number = (long)data },
+            RegistryValueKind.String or RegistryValueKind.ExpandString => new SavedValue { Kind = kind, Text = (string)data },
+            _ => new SavedValue { Kind = RegistryValueKind.Unknown }, // odd type: leave it exactly as it is
+        };
+    }
+
+    private static void Put(RegistryKey key, string name, SavedValue v)
+    {
+        switch (v.Kind)
+        {
+            case RegistryValueKind.DWord when v.Number is long n: key.SetValue(name, (int)n, RegistryValueKind.DWord); break;
+            case RegistryValueKind.QWord when v.Number is long n: key.SetValue(name, n, RegistryValueKind.QWord); break;
+            case RegistryValueKind.String or RegistryValueKind.ExpandString when v.Text != null: key.SetValue(name, v.Text, v.Kind); break;
+            default: break; // unknown type: WAMI never wrote over it in a way it can't undo, so leave it
+        }
+    }
+
+    /// <summary>Reads a backup, including the older v0.5-v0.7 format (name -> whole number or null).</summary>
+    private static Backup ReadBackup(string json)
+    {
+        try
+        {
+            var b = JsonSerializer.Deserialize<Backup>(json);
+            if (b != null && b.Values.Count > 0) return b;
+        }
+        catch (JsonException) { }
+        var old = JsonSerializer.Deserialize<Dictionary<string, int?>>(json) ?? new();
+        return new Backup
+        {
+            KeyExisted = true, // unknown in the old format: keep the key, to be safe
+            Values = old.ToDictionary(kv => kv.Key,
+                kv => kv.Value is int i ? new SavedValue { Kind = RegistryValueKind.DWord, Number = i } : null),
+        };
     }
 
     /// <summary>

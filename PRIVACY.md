@@ -1,7 +1,7 @@
 WAMI PRIVACY POLICY
 ===================
 
-Effective: 31 December 2026 - applies to WAMI (Who Ate My Internet) v0.7 and later.
+Effective: 31 December 2026 - applies to WAMI (Who Ate My Internet) v0.8 and later.
 
 SHORT VERSION
 -------------
@@ -72,8 +72,12 @@ restarts, by the Emergency Stop, and on uninstall.
 5. OTHER PEOPLE
 ---------------
 WAMI only shows apps on the PC it is installed on. It doesn't show what other people
-on your network or hotspot are doing. Only use WAMI on devices you own or are allowed
-to manage.
+on your network or hotspot are doing.
+
+On that PC, WAMI counts programs for EVERY Windows account, not just yours: if your
+sibling uses their own account on the same PC, the owner sees their program names and
+how much data they used (never websites or content). Only use WAMI on devices you own or
+are allowed to manage, and let other people who use the PC know it's installed.
 
 
 6. DELETING YOUR DATA

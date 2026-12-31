@@ -1,46 +1,33 @@
 # WAMI roadmap
 
-## v0.1 — PC engine + dashboard ✅
-- Per-app live speed + history (ETW)
-- Drop detector with "where it broke" (carrier vs hotspot link)
-- Day-by-day and busy-hours views
-- Stream mode, Call mode, per-app Pause (firewall + cut connections)
-- Windows Update cap during modes
-- Owner PIN lock, admin-only reset
-- Install / uninstall scripts, GitHub Actions build
+Everything before 1.0 is pre-beta. Full history: [CHANGELOG](../CHANGELOG.md).
 
-## v0.2 — usable by anyone ✅
-- Installer + clean uninstaller (Inno Setup), GitHub release workflow
-- App picker (Start menu, running apps, Steam, Epic) instead of typing exe names; game folders allowed as a whole
-- "Blocked right now" with one-click Allow
-- Theme follows Windows light/dark
-- Lower RAM: smaller kernel buffers, dashboard freed when closed
-- Emergency stop, privacy policy, security policy
+## Done ✅
+- **v0.1** engine + dashboard: per-app speed and history (ETW), drop detector (tower vs hotspot link), day-by-day, busy hours, Stream/Call mode, Pause, Windows Update cap, owner PIN
+- **v0.2** installer + clean uninstaller, app picker, "Blocked right now" with Allow, Emergency Stop, privacy and security policies
+- **v0.3** night/day themes, profiles (Stream, Call, Gaming + your own), About, tray profiles, Quit completely
+- **v0.4 / v0.5** security audit fixes H-1, H-2, M-1 to M-7
+- **v0.6** NekoLunarPopC redesign (moon/sun slider, turning planet, self-typing headline), bundled fonts, pre-beta labels
+- **v0.7** Tools tab (health check, signal spots, Flush DNS / Renew IP / Restart Wi-Fi, IP details with hide, ping, speed test, report); VPNs never blocked; honest "Blocked right now"
+- **v0.8** last audit fixes L-1 to L-9, Terms / Permissions / Recovery / Third-party notices / Changelog, Terms page in the installer, pinned release builds with SHA-256 checksums
 
-## v0.3 — new look + profiles ✅
-- Snowy night / sakura day themes, new layout, WAMI icon
-- Custom profiles (Stream, Call, Gaming built in + your own), switching spinner
-- About page, tray profiles, Quit completely + Start WAMI
+## Next: v1.0 (first public release, GitHub + itch.io)
+- [ ] Network capture check: automatic traffic is only pings to 1.1.1.1 / 8.8.8.8 and the phone
+- [ ] Full uninstall check on a clean PC (nothing left behind)
+- [ ] GitHub Issues + private vulnerability reporting on
+- [ ] itch.io page, website in NekoLunarPopC
 
-## v0.4 — security fixes (see audit) then polish
-- [ ] "Slower, not blocked" for normal apps (WinDivert packet shaping, per-app KB/s limits)
+## After 1.0
+- [ ] "Only my Windows account" option (show/count only your own apps)
+- [ ] "Slower, not blocked" per-app speed limits (WinDivert packet shaping)
 - [ ] Per-app daily data limits ("Steam max 2 GB/day")
-- [ ] Plan tracker: enter 75 GB / 100 GB + renewal date, then see your daily burn rate and "you'll run out on the 22nd"
+- [ ] Plan tracker: 75 GB / 100 GB + renewal date → daily burn rate and "you'll run out on the 22nd"
 - [ ] Windows Hello (fingerprint/face) as well as the PIN
 - [ ] Toast notifications instead of tray balloons
-- [ ] Export history to CSV
+- [ ] Export history to CSV; report in the NekoLunarPopC look
+- [ ] Code signing for the installer (no more SmartScreen warning)
 
-## v0.4 — Android agent (Kotlin, Android 13)
-- [ ] Foreground service: signal strength + quality (RSRP/RSRQ/SINR), 4G/3G, cell ID
-- [ ] Phone-side drop detector + location of good/bad reception
-- [ ] Per-app usage (NetworkStatsManager) + hotspot totals
-- [ ] Local VPN: live per-app speed + block/pause
-
-## v0.5 — pairing: the PC controls everything
-- [ ] QR pairing, pinned TLS, signed commands (see PHONE-PAIRING.md)
-- [ ] Phone data in the PC dashboard (signal map, phone apps, hotspot)
-- [ ] Stream/Call mode applied to both devices with one tap
-
-## v0.6 — hotspot panel
-- [ ] Hotspot usage by time
-- [ ] One-tap shortcuts to Samsung's allowed-devices / data-limit settings
+## Dream: the phone side
+- [ ] Android agent (Kotlin, Android 13): the phone's own 4G signal (RSRP/RSRQ/SINR) per place, cell ID, phone-side drops, per-app usage, hotspot totals
+- [ ] QR pairing with the PC (see PHONE-PAIRING.md), phone data in the PC dashboard, one tap applies a profile to both
+- [ ] Play Store (needs 12 testers for 14 days)
